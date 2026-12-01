@@ -311,7 +311,7 @@ exports.remove = async (req, res) => {
 const { hasAppPerm } = require('../../core/requireAuth');
 const { currentUser } = require('../../core/requestContext');
 // Khoảng ngày chốt cuối tháng: hàm dùng chung do Đội B viết (core/lib/monthClose.js) — không nhân bản.
-const { isCloseWindowOpen, assertCloseWindowOpen, CloseWindowError } = require('../../core/lib/monthClose');
+const { assertCloseWindow, closeWindowOpen, closeWindowErrorResponse } = require('../../core/lib/monthClose');
 // Quy tắc trạng thái đơn theo LSX: tách từ recomputeOrder, do Đội B viết (core/lib/orderStatus.js).
 const { statusFromProductionOrders } = require('../../core/lib/orderStatus');
 // Trạng thái đơn theo GIAO HÀNG: dùng lại đúng hàm của phiếu giao, không chép công thức.
@@ -373,7 +373,9 @@ exports.close = async (req, res) => {
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
-    await assertCloseWindowOpen(client); // ngoài khoảng ngày → CloseWindowError (400)
+    // Cổng duy nhất cho thao tác Đóng: ngoài khoảng ngày → CloseWindowError (400). Câu thông báo do
+    // monthClose.js của Đội B viết (nêu rõ khoảng ngày + chỗ sửa cấu hình) — không viết câu riêng.
+    await assertCloseWindow(client);
     const so = (await client.query(
       `SELECT id, order_code, status, close_reason FROM sales_orders
         WHERE id = $1 AND is_deleted = FALSE FOR UPDATE`, [req.params.id])).rows[0];
@@ -426,7 +428,7 @@ exports.close = async (req, res) => {
     });
   } catch (err) {
     await client.query('ROLLBACK');
-    if (err instanceof CloseWindowError) return res.status(400).json({ message: err.message, code: 'CLOSE_WINDOW' });
+    if (closeWindowErrorResponse(res, err)) return; // cùng lối stockErrorResponse
     console.error(err); res.status(500).json({ message: 'Lỗi khi đóng đơn hàng' });
   } finally { client.release(); }
 };
@@ -457,20 +459,24 @@ exports.reopen = async (req, res) => {
       `UPDATE sales_orders SET close_reason = NULL, close_note = NULL, closed_by = NULL, closed_by_name = NULL,
               closed_at = NULL, unshipped_amount = NULL, updated_at = now() WHERE id = $1`, [so.id]);
     await client.query(`UPDATE sales_order_items SET unshipped_qty = NULL WHERE sales_order_id = $1`, [so.id]);
-    // Trạng thái tính lại THEO GIAO HÀNG (R6) bằng chính hàm của phiếu giao. afterReturn = true để
-    // không thoát sớm khi đơn chưa giao gì — nếu không, đơn sẽ kẹt ở "Hoàn thành".
-    await updateOrderStatusAfterDelivery(client, so.id, true);
-    // Chưa giao gì: công thức theo giao hàng không nói được gì → lấy trạng thái theo LSX (quy tắc của
-    // recomputeOrder, tách sẵn ở core/lib/orderStatus.js). Không đặt cứng trạng thái.
+    // Trạng thái tính lại, hai nhánh — không nhân bản quy tắc nào, không đặt cứng:
+    //  (a) ĐÃ GIAO ≥ 1 → đúng công thức theo giao hàng của phiếu giao (afterReturn = true để không
+    //      thoát sớm, nếu không đơn sẽ kẹt ở "Hoàn thành").
+    //  (b) CHƯA GIAO GÌ → theo LSX (quy tắc của recomputeOrder, tách sẵn ở core/lib/orderStatus.js).
+    //      KHÔNG gọi hàm theo giao hàng ở nhánh này: nó sẽ ra "Chuyển hàng 1 phần" cho đơn chưa giao
+    //      một kg nào — trạng thái sai sự thật, đọc báo cáo sẽ hiểu sai.
+    //      Đơn không có LSX nào (hàm trả null) thì đúng trạng thái là "Mới".
     const delivered = (await client.query(`
       SELECT COALESCE(SUM(COALESCE(di.actual_quantity, di.quantity) - di.returned_qty), 0) AS q
         FROM delivery_note_items di
         JOIN delivery_notes dn ON dn.id = di.delivery_note_id
         JOIN sales_order_items it ON it.id = di.sales_order_item_id
        WHERE it.sales_order_id = $1 AND ${moneyNoteFilter('dn')}`, [so.id])).rows[0];
-    if (Number(delivered.q || 0) <= 0) {
-      const st = await statusFromProductionOrders(client, so.id);
-      if (st) await client.query(
+    if (Number(delivered.q || 0) > 0) {
+      await updateOrderStatusAfterDelivery(client, so.id, true);
+    } else {
+      const st = (await statusFromProductionOrders(client, so.id)) || 'Mới';
+      await client.query(
         `UPDATE sales_orders SET status = $1, updated_at = now() WHERE id = $2 AND is_deleted = FALSE AND status <> 'Đã hủy'`,
         [st, so.id]);
     }
@@ -491,11 +497,12 @@ exports.reopen = async (req, res) => {
 
 // Thông tin cho nút "Đóng" / "Hủy hoàn thành" ở màn chi tiết đơn (đội E) — gắn vào getById.
 async function closeInfo(req, salesOrderId) {
-  const w = await isCloseWindowOpen(db);
+  const w = await closeWindowOpen(db); // bản không ném, chỉ hỏi
   return {
     can_close_period: hasAppPerm(req, 'production', 'close_period'),
     close_window_open: !!w.open,
-    close_window_day: w.day,
+    close_window_day: w.open_day, // đã kẹp về ngày cuối tháng
+
     blocking_production_orders: await blockingProductionOrders(db, salesOrderId),
   };
 }
