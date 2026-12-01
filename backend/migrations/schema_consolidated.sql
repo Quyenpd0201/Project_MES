@@ -3037,3 +3037,23 @@ DROP TRIGGER IF EXISTS unit_upper ON public.production_material_losses;
 CREATE TRIGGER unit_upper BEFORE INSERT OR UPDATE OF unit ON public.production_material_losses
   FOR EACH ROW EXECUTE FUNCTION public.trg_unit_upper();
 -- ---------------------------------------------------------------------
+-- 42) LỊCH SỬ ĐÓNG / "HỦY HOÀN THÀNH" ĐƠN HÀNG (R6, tiêu chí 9 — Đội C)
+--   Đóng đơn giao thiếu xoá cờ đóng khi "Hủy hoàn thành", nên phải có vết riêng để tra cứu.
+--   KHÔNG ghi vào sales_orders.note (trường người dùng nhập + in ra phiếu, họ sửa/xoá được).
+--   unshipped_snapshot: số chốt TỪNG DÒNG lúc đóng (đơn vị theo sales_order_items.unit) — tra được
+--     kể cả sau khi đơn đã mở lại và unshipped_qty đã về NULL.
+--   Luồng đóng đơn KHÔNG phát sinh giao dịch kho nào (tiêu chí 14) → bảng này chỉ là log.
+--   Gỡ (chạy tay): DROP TABLE public.sales_order_close_log;
+CREATE TABLE IF NOT EXISTS public.sales_order_close_log (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sales_order_id     uuid NOT NULL REFERENCES public.sales_orders(id) ON DELETE CASCADE,
+  action             varchar(10) NOT NULL CHECK (action IN ('close', 'reopen')),
+  close_reason       varchar(20),                   -- lý do lúc đóng; với 'reopen' = lý do của lần đóng bị huỷ
+  note               text,
+  unshipped_snapshot jsonb NOT NULL DEFAULT '[]'::jsonb,
+  acted_by           uuid,
+  acted_by_name      varchar(150),
+  acted_at           timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_socl_order ON public.sales_order_close_log (sales_order_id, acted_at DESC);
+-- ---------------------------------------------------------------------
