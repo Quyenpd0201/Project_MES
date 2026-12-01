@@ -1598,7 +1598,7 @@ export default function ProductionModule({ lookups, focusId, onFocusConsumed, on
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${on
               ? "bg-blue-600 text-white border-blue-600"
               : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}>
-            <CalendarCheck size={15} aria-hidden="true" /> Chốt cuối tháng ({fmt(closeN)})
+            <CalendarCheck size={15} aria-hidden="true" /> Chốt cuối tháng
           </button>
         )}
         {can("production", "create") && <button onClick={() => openForm({})} className="btn-primary"><Plus size={16} /> Tạo lệnh SX</button>}
