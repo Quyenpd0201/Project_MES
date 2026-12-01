@@ -30,7 +30,9 @@ const production = require('./productionController');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLOSE_REASONS = ['du_dung_sai', 'khach_khong_lay', 'khac'];
-const DECISIONS = ['dong', 'lam_tiep', 'cho'];
+// Chủ dự án chốt 2026-12-01: CHỈ còn một thao tác là "Đóng". Không đóng = còn làm tiếp,
+// nên 'lam_tiep' / 'cho' không còn dùng (CHECK ở DB vẫn cho, để dữ liệu cũ không vỡ).
+const DECISIONS = ['dong'];
 const OPEN_PO_STATUSES = ['Hoàn thành', 'Đã hủy']; // phạm vi chốt = NOT IN tập này
 const vi = (n) => Number(Number(n).toFixed(3)).toLocaleString('vi-VN');
 
@@ -207,7 +209,7 @@ exports.saveReview = async (req, res) => {
   const poId = String(req.body?.production_order_id || '');
   const decision = String(req.body?.decision || '');
   if (!UUID_RE.test(poId)) return res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' });
-  if (!DECISIONS.includes(decision)) return res.status(400).json({ message: 'Chọn kết quả duyệt: Đóng / Làm tiếp / Chờ.' });
+  if (!DECISIONS.includes(decision)) return res.status(400).json({ message: 'Kết quả duyệt chỉ nhận "dong" — đóng lệnh. Không đóng nghĩa là lệnh còn làm tiếp.' });
   const reason = req.body?.reason == null || String(req.body.reason).trim() === '' ? null : String(req.body.reason).trim();
   const client = await db.pool.connect();
   try {
