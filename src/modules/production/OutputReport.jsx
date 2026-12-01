@@ -779,7 +779,7 @@ function OutputReportBody({ lookups }) {
         {/* R8: thứ tự SL đặt → Giảm do khách → KH hiệu lực → Thực tế. Không có lệnh bị cắt thì chỉ 1 thẻ "SL kế hoạch" như cũ. */}
         {hasCut ? (
           <>
-            <KpiCard label="SL đặt"        value={fmt(totalGross)} sub={`Trong kỳ · chuyển kỳ trước ${fmt(K.carry_plan || 0)}`} icon={Package}   color="slate" {...cardProps("all")} />
+            <KpiCard label="SL đặt trong kỳ" value={fmt(totalGross)} sub={`Trước khi trừ phần khách cắt · chuyển kỳ trước ${fmt(K.carry_plan || 0)}`} icon={Package} color="slate" {...cardProps("all")} />
             <KpiCard label="Giảm do khách" value={fmt(totalCut)}   sub={`Khách không lấy nữa · ${cutRate}% SL đặt`}              icon={PackageX}  color="rose"  {...cardProps("cut")} />
             <KpiCard label="KH hiệu lực"   value={fmt(totalPlanned)} sub="SL đặt trừ phần khách cắt"                             icon={ClipboardList} color="blue" {...cardProps("all")} />
           </>
