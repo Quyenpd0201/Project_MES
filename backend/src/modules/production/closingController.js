@@ -235,6 +235,27 @@ exports.saveReview = async (req, res) => {
 };
 
 /** GET /api/production/closing/periods — CHỈ quyền (xem lịch sử, không giới hạn ngày) */
+/**
+ * GET /api/production/closing/window — CHỈ quyền, KHÔNG chịu khoảng ngày.
+ * Để frontend biết có đang trong khoảng ngày chốt hay không mà không phải gọi
+ * API danh sách rồi suy từ lỗi 400. Trả cả N để hiện ngay trên nhãn bộ lọc.
+ */
+exports.window = async (req, res) => {
+  if (denyNoPerm(req, res)) return;
+  try {
+    const win = await closeWindowOpen(db);
+    const periodMonth = currentPeriodMonth();
+    const N = Number((await db.query(`
+      SELECT COUNT(*)::int AS n FROM production_orders po
+        LEFT JOIN production_closing_periods pcp ON pcp.period_month = $2::date
+        LEFT JOIN production_closing_reviews r ON r.period_id = pcp.id AND r.production_order_id = po.id
+       WHERE po.is_deleted = FALSE AND po.status <> ALL($1::text[]) AND r.id IS NULL
+         AND (${getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team' })})`,
+      [OPEN_PO_STATUSES, periodMonth])).rows[0].n);
+    res.json({ window: win, N, period_month: periodMonth });
+  } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy khoảng ngày chốt' }); }
+};
+
 exports.listPeriods = async (req, res) => {
   if (denyNoPerm(req, res)) return;
   try {
