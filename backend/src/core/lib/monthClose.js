@@ -64,7 +64,8 @@ async function assertCloseWindow(conn, now = new Date()) {
 /** Gọi trong catch của controller: CloseWindowError → 400, trả true. */
 function closeWindowErrorResponse(res, err) {
   if (!(err instanceof CloseWindowError)) return false;
-  res.status(err.status).json({ message: err.message });
+  // code để frontend phân biệt 'ngoài khoảng ngày chốt' với các lỗi 400 khác (cùng lối code: 'RUNNING_TASKS').
+  res.status(err.status).json({ code: 'CLOSE_WINDOW', message: err.message });
   return true;
 }
 
