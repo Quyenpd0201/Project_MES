@@ -7,7 +7,7 @@ import { DEFAULT_STAGES, stageFactory, machinesForStage } from "../../production
 import { usePerm } from "../../perm.jsx";
 import { inputCls, fmt, fmtDate, statusClass, toast, todayYmd } from "../../ui.js";
 import { PageHeader, Section, ListHeader, DataTable, UnitSelect, SearchSelect, DialogBehavior, confirmClose, useRemembered, DateInput, LoadError } from "../../components.jsx";
-import { useCloseWindow, CloseDialog, ReviewDialog, PeriodHistoryButton, ClosedBadge, runReopen, DECISIONS, decisionLabel, closeReasonLabel, monthVi, vnDate } from "./closing.jsx";
+import { useCloseWindow, CloseDialog, PeriodHistoryButton, ClosedBadge, runReopen, closeReasonLabel, monthVi, vnDate } from "./closing.jsx";
 import { PackageCheck, CheckCircle2, Lock, RotateCcw, AlertTriangle, Flag } from "lucide-react";
 import Qr from "../../Qr.jsx";
 import { SpecFields } from "../../SpecFields.jsx";
@@ -1382,15 +1382,15 @@ export default function ProductionModule({ lookups, focusId, onFocusConsumed, on
   const [view, setView] = useState("list");
   const [mode, setMode] = useState("table"); // table | gantt
   // ── Bộ lọc "Chốt cuối tháng" (R3+R4): nằm NGAY trên màn danh sách này, không có màn riêng ──
-  const { win: closeWin, N: closeN, allowed: mayClose, reload: reloadCloseWin } = useCloseWindow();
+  const { win: closeWin, allowed: mayClose } = useCloseWindow();
   const closingAvailable = mayClose && !!closeWin?.open;
   const [closing, setClosing] = useState(false);
   const [modeBeforeClosing, setModeBeforeClosing] = useState(null); // trả lại chế độ Gantt khi tắt lọc
-  const [cFilter, setCFilter] = useState({ ratio: "", decision: "", sort: "ratio_desc" });
+  const [cFilter, setCFilter] = useState({ ratio: "", sort: "ratio_desc" });
   const [cRows, setCRows] = useState([]);
   const [cLoading, setCLoading] = useState(false);
   const [cErr, setCErr] = useState("");
-  const [reviewDlg, setReviewDlg] = useState(null); // { row, decision }
+  const [closeRow, setCloseRow] = useState(null); // lệnh đang đóng (hộp thoại "Đóng" dùng chung)
   const on = closing && closingAvailable;
 
   const loadClosing = useCallback(async () => {
@@ -1425,8 +1425,6 @@ export default function ProductionModule({ lookups, focusId, onFocusConsumed, on
       "SL đã giao của cả dòng đơn": r.delivered_shared ? "Có" : "",
       "NVL còn phải trả": (r.materials_left || []).map((m) => `${m.product_code} ${fmt(m.remaining)} ${m.unit || ""}`.trim()).join("; "),
       "Ngày ghi SL gần nhất": r.last_output_at ? vnDate(r.last_output_at) : "",
-      "Kết quả duyệt": decisionLabel(r.review?.decision),
-      "Lý do duyệt": r.review?.reason || "",
       "Lý do đóng": r.close_reason ? closeReasonLabel(r.close_reason) : "",
     }));
     const ws = XLSX.utils.aoa_to_sheet([[`Chốt cuối tháng ${monthVi(closeWin?.month)} · xuất ngày ${fmtDate(todayYmd())}`], []]);
@@ -1563,21 +1561,12 @@ export default function ProductionModule({ lookups, focusId, onFocusConsumed, on
           </div>))}</div>;
       } },
     { key: "last_output_at", label: "Ghi SL gần nhất", minWidth: "130px", render: (r) => r.last_output_at ? vnDate(r.last_output_at) : <span className="text-slate-400">—</span> },
-    { key: "_review", label: "Kết quả duyệt", minWidth: "210px", render: (r) => (
-        <div className="flex items-center gap-1">
-          {DECISIONS.map((d) => {
-            const act = r.review?.decision === d.value;
-            return (
-              <button key={d.value} type="button" onClick={() => setReviewDlg({ row: r, decision: d.value })}
-                title={`Ghi kết quả duyệt: ${d.label}`}
-                className={`px-2 py-0.5 rounded text-xs font-medium border transition-colors ${act
-                  ? "bg-blue-50 text-blue-700 border-blue-200"
-                  : "bg-white text-slate-500 border-slate-200 hover:bg-slate-50"}`}>{d.label}</button>
-            );
-          })}
-          {r.review?.reason && <span className="text-xs text-slate-400 truncate max-w-[6rem]" title={r.review.reason}>· {r.review.reason}</span>}
-          {!r.review && <span className="text-xs text-slate-400">Chưa xử lý</span>}
-        </div>) },
+    // Chỉ MỘT thao tác: "Đóng". Không đóng tức là còn làm tiếp — đóng xong lệnh rời khỏi danh sách này.
+    { key: "_act", label: "", align: "right", minWidth: "90px", render: (r) => (
+        <button type="button" onClick={() => setCloseRow(r)} title={`Đóng lệnh ${r.order_code}`}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-blue-700 transition-colors">
+          <Lock size={13} aria-hidden="true" /> Đóng
+        </button>) },
   ];
 
   return (
@@ -1607,21 +1596,12 @@ export default function ProductionModule({ lookups, focusId, onFocusConsumed, on
       {/* Bộ lọc riêng của đợt chốt — chỉ hiện khi bật lọc, tắt thì màn LSX về y như cũ */}
       {on && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-slate-500">Đợt chốt {monthVi(closeWin?.month)} · còn {fmt(closeN)} lệnh chưa xử lý</span>
           <select value={cFilter.ratio} onChange={(e) => setCFilter((s) => ({ ...s, ratio: e.target.value }))}
             aria-label="Khoảng tỉ lệ hoàn thành" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700">
             <option value="">Mọi tỉ lệ</option>
             <option value="ge95">≥ 95%</option>
             <option value="80_95">80–95%</option>
             <option value="lt80">&lt; 80%</option>
-          </select>
-          <select value={cFilter.decision} onChange={(e) => setCFilter((s) => ({ ...s, decision: e.target.value }))}
-            aria-label="Kết quả duyệt" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700">
-            <option value="">Mọi kết quả duyệt</option>
-            <option value="dong">Đóng</option>
-            <option value="lam_tiep">Làm tiếp</option>
-            <option value="cho">Chờ</option>
-            <option value="chua_xu_ly">Chưa xử lý</option>
           </select>
           <select value={cFilter.sort} onChange={(e) => setCFilter((s) => ({ ...s, sort: e.target.value }))}
             aria-label="Sắp xếp" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700">
@@ -1644,8 +1624,8 @@ export default function ProductionModule({ lookups, focusId, onFocusConsumed, on
       )}
       {mode === "table" && !on && <DataTable loading={listLoading} dense columns={columns} rows={rows} rowKey={(r) => r.id} emptyText="Chưa có lệnh sản xuất" />}
       {scheduling && <ScheduleModal lookups={lookups} order={scheduling} onClose={() => setScheduling(null)} onSaved={() => { setScheduling(null); load(); }} />}
-      {reviewDlg && <ReviewDialog row={reviewDlg.row} decision={reviewDlg.decision} onClose={() => setReviewDlg(null)}
-        onSaved={() => { setReviewDlg(null); loadClosing(); reloadCloseWin(); }} />}
+      {closeRow && <CloseDialog kind="order" id={closeRow.id} code={closeRow.order_code}
+        onClose={() => setCloseRow(null)} onDone={() => { setCloseRow(null); loadClosing(); load(); }} />}
     </div>
   );
 }

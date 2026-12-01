@@ -142,7 +142,6 @@ export const production = {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
     return http(`/production/closing/orders?${q.toString()}`);
   },
-  saveClosingReview: (data) => http(`/production/closing/reviews`, body("POST", data)),
   closingPeriods: () => http(`/production/closing/periods`),
   closingPeriod: (month) => http(`/production/closing/periods/${month}`),
   // Xem trước khi đóng lệnh: dòng đang chạy (nếu bị chặn) + phiếu trả NVL gợi ý. CHỈ ĐỌC, không chạm kho.

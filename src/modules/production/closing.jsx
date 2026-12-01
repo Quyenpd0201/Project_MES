@@ -17,12 +17,8 @@ export const CLOSE_REASONS = [
 ];
 export const closeReasonLabel = (v) => CLOSE_REASONS.find((r) => r.value === v)?.label || v || "—";
 
-export const DECISIONS = [
-  { value: "dong", label: "Đóng" },
-  { value: "lam_tiep", label: "Làm tiếp" },
-  { value: "cho", label: "Chờ" },
-];
-export const decisionLabel = (v) => DECISIONS.find((d) => d.value === v)?.label || "Chưa xử lý";
+// Không còn "Làm tiếp" / "Chờ": chỉ MỘT thao tác "Đóng" — không đóng tức là còn làm tiếp.
+// Đợt chốt vẫn được ghi, nhưng do chính luồng POST /production-orders/:id/close ghi, không nhập tay.
 
 // Thời điểm (timestamptz) → ngày dd/MM/yyyy theo GIỜ MÁY (VN). fmtDate cắt chuỗi nên ra ngày UTC — lệch buổi tối.
 export const vnDate = (ts) => (ts ? fmtDateTime(ts).slice(0, 10) : "—");
@@ -307,38 +303,8 @@ export function ClosedBadge({ reason, note, byName, at }) {
 }
 
 /* ---- Hộp thoại nhỏ: lý do cho kết quả duyệt trên dòng (lưu nháp được — lý do trống vẫn lưu) ---- */
-export function ReviewDialog({ row, decision, onClose, onSaved }) {
-  const [reason, setReason] = useState(row?.review?.reason || "");
-  const [saving, guard] = useSaving();
-  const label = decisionLabel(decision);
-  const save = () => guard(async () => {
-    try {
-      await production.saveClosingReview({ production_order_id: row.id, decision, reason: reason.trim() || undefined });
-      toast.success(`Đã ghi kết quả “${label}” cho lệnh ${row.order_code}`);
-      onSaved?.();
-    } catch (e) { toast.error("Lỗi ghi kết quả duyệt: " + e.message); }
-  });
-  return (
-    <Dialog title={`Kết quả duyệt: ${label} · ${row.order_code}`} onClose={onClose} dirty={!!reason} locked={saving}
-      footer={<>
-        <button type="button" onClick={(e) => confirmClose(e, onClose)} disabled={saving} className="btn-ghost">Hủy</button>
-        <button type="button" onClick={save} disabled={saving} className="btn-primary disabled:opacity-60">{saving ? "Đang lưu…" : "Lưu kết quả"}</button>
-      </>}>
-      <p className="text-xs text-slate-500">
-        Lệnh {row.order_code} · đã SX {fmt(row.produced_qty)}/{fmt(row.quantity)} {row.unit || ""}
-        {row.ratio_percent != null ? ` (${fmt(row.ratio_percent)}%)` : ""}
-      </p>
-      <label className="block">
-        <span className="text-slate-700">Lý do / ghi chú</span>
-        <input className={inputCls + " mt-1"} value={reason} disabled={saving} autoComplete="off"
-          placeholder="Để trống cũng lưu được (nháp)…" onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <p className="text-xs text-slate-400">Kết quả này chỉ thuộc đợt chốt của tháng hiện tại.</p>
-    </Dialog>
-  );
-}
-
-/* ---- Hộp thoại lịch sử đợt chốt: chọn tháng → kết quả duyệt của tháng đó (R3) ---- */
+/* ---- Hộp thoại "Lệnh đã đóng": chọn tháng → các lệnh đã đóng trong tháng đó (R3) ----
+   Chỉ còn MỘT thao tác "Đóng" (không đóng = còn làm tiếp) nên mọi dòng ở đây đều là lệnh đã đóng. */
 export function PeriodHistoryDialog({ onClose }) {
   const [periods, setPeriods] = useState(null);
   const [month, setMonth] = useState("");
@@ -364,15 +330,15 @@ export function PeriodHistoryDialog({ onClose }) {
   useEffect(() => { loadMonth(); }, [loadMonth]);
 
   return (
-    <Dialog title="Lịch sử đợt chốt cuối tháng" onClose={onClose} wide
+    <Dialog title="Lệnh đã đóng" onClose={onClose} wide
       footer={<button type="button" onClick={onClose} className="btn-ghost">Đóng</button>}>
       {err && <LoadError message={err} onRetry={loadMonth} />}
       {!periods && !err && <p className="text-slate-400">Đang tải…</p>}
-      {periods?.length === 0 && <p className="text-slate-400">Chưa có đợt chốt nào.</p>}
+      {periods?.length === 0 && <p className="text-slate-400">Chưa có lệnh nào được đóng.</p>}
       {periods?.length > 0 && (<>
         <label className="flex items-center gap-2">
           <span className="text-slate-700">Tháng</span>
-          <select className={inputCls + " w-40"} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Tháng của đợt chốt">
+          <select className={inputCls + " w-40"} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Tháng đóng lệnh">
             {periods.map((p) => {
               const m = String(p.period_month).slice(0, 7);
               return <option key={m} value={m}>{monthVi(m)}</option>;
@@ -380,20 +346,21 @@ export function PeriodHistoryDialog({ onClose }) {
           </select>
         </label>
         {rows == null ? <p className="text-slate-400">Đang tải…</p> : rows.length === 0 ? (
-          <p className="text-slate-400">Tháng này chưa có kết quả duyệt nào.</p>
+          <p className="text-slate-400">Tháng này chưa có lệnh nào được đóng.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200">
-                <th className="py-2 pr-3">Mã lệnh</th><th className="py-2 pr-3">Sản phẩm</th><th className="py-2 pr-3">Kết quả</th>
-                <th className="py-2 pr-3">Lý do</th><th className="py-2 pr-3">Người duyệt</th><th className="py-2 pr-3">Lúc</th>
+                <th className="py-2 pr-3">Mã lệnh</th><th className="py-2 pr-3">Sản phẩm</th>
+                <th className="py-2 pr-3">Lý do đóng</th><th className="py-2 pr-3">Người đóng</th><th className="py-2 pr-3">Lúc</th>
               </tr></thead>
               <tbody>{rows.map((r) => (
                 <tr key={r.id} className="border-b border-slate-100 last:border-0">
                   <td className="py-2 pr-3 font-mono text-xs">{r.order_code || "—"}</td>
                   <td className="py-2 pr-3">{r.product_name || "—"}</td>
-                  <td className="py-2 pr-3">{decisionLabel(r.decision)}</td>
-                  <td className="py-2 pr-3 text-slate-600 max-w-[16rem] truncate" title={r.reason || ""}>{r.reason || "—"}</td>
+                  <td className="py-2 pr-3 text-slate-600 max-w-[18rem] truncate" title={r.reason || ""}>
+                    {r.close_reason ? closeReasonLabel(r.close_reason) : "—"}{r.reason ? ` · ${r.reason}` : ""}
+                  </td>
                   <td className="py-2 pr-3 text-slate-500">{r.decided_by_name || "—"}</td>
                   <td className="py-2 pr-3 text-slate-500 whitespace-nowrap">{r.decided_at ? fmtDateTime(r.decided_at) : "—"}</td>
                 </tr>))}</tbody>
@@ -409,8 +376,8 @@ export function PeriodHistoryDialog({ onClose }) {
 export function PeriodHistoryButton() {
   const [open, setOpen] = useState(false);
   return (<>
-    <button type="button" onClick={() => setOpen(true)} className="btn-ghost text-sm" title="Xem kết quả duyệt các đợt chốt trước">
-      <History size={15} aria-hidden="true" /> Lịch sử đợt chốt
+    <button type="button" onClick={() => setOpen(true)} className="btn-ghost text-sm" title="Tra cứu lệnh đã đóng theo tháng">
+      <History size={15} aria-hidden="true" /> Lệnh đã đóng
     </button>
     {open && <PeriodHistoryDialog onClose={() => setOpen(false)} />}
   </>);
