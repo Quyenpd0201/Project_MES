@@ -41,6 +41,7 @@ router.post('/production-orders/:id/finish', requirePerm('production:edit'), pro
 // (close_period / approve_material_loss là quyền ĐỘNG ở roles.permissions, không dùng requirePerm chuỗi cố định).
 // Khoảng ngày: chỉ chặn Đóng + danh sách / kết quả duyệt; "Hủy hoàn thành" và lịch sử không bị chặn ngày.
 const closing = require('./closingController');
+router.get('/production/closing/window', closing.window);
 router.get('/production/closing/orders', closing.listOrders);
 router.post('/production/closing/reviews', closing.saveReview);
 router.get('/production/closing/periods', closing.listPeriods);
