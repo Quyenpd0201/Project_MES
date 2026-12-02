@@ -38,6 +38,6 @@
 
 ## Chưa chốt
 
-Q1–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở**. Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
+Q1–Q11 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở**. Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
 
-Nhắc lại ngắn: Q1 phạm vi dữ liệu theo nhà máy · Q2 tách quyền xem/sửa tiền · Q3 nhật ký đóng/hủy đóng lệnh · Q4 chặn tạm công đoạn Cắt · Q5 nhánh `mobile-hr` · Q6 QC và OEE · Q7 phiếu giao/công nợ thuộc MES hay ERP · Q8 role xem báo cáo · Q9 trạng thái "Đang vận chuyển" · Q10 mỗi khách một DB hay dùng chung.
+Nhắc lại ngắn: Q1 phạm vi dữ liệu theo nhà máy · Q2 tách quyền xem/sửa tiền · Q3 nhật ký đóng/hủy đóng lệnh · Q4 chặn tạm công đoạn Cắt · Q5 nhánh `mobile-hr` · Q6 QC và OEE · Q7 phiếu giao/công nợ thuộc MES hay ERP · Q8 role xem báo cáo · Q9 trạng thái "Đang vận chuyển" · Q10 mỗi khách một DB hay dùng chung · Q11 ô "Tổng công nợ" ở Báo cáo giám đốc có tính nợ đầu kỳ hay không.

@@ -1,7 +1,7 @@
 # 00 — Kiến trúc đích: Core · Config · Extensions
 
 > Trạng thái: **Bản nháp, chờ chủ dự án duyệt.** Viết ngày 2026-12-02 từ `docs/audit/01`–`09`.
-> Quyết định đã chốt: `docs/audit/00-decisions.md` (D1–D4). Q1–Q10 ở §8 vẫn đang mở.
+> Quyết định đã chốt: `docs/audit/00-decisions.md` (D1–D5). Q1–Q11 ở §8 vẫn đang mở.
 > Giữ nguyên stack hiện tại: React 18 + Vite + Tailwind (web), Express 4 + node-pg (backend), PostgreSQL, Expo (mobile). Không viết lại hệ thống, chỉ **di chuyển dần** theo `01-execution-roadmap.md`.
 
 ## 1. Mục tiêu
@@ -153,5 +153,6 @@ Phiếu giao, phiếu thu và công nợ (File 04) là nghiệp vụ ERP. Đề 
 | Q8 | Role nào xem báo cáo KPI/máy/nhân viên; role nào có `close_period`, `approve_material_loss`? | Seed quyền |
 | Q9 | Trạng thái "Đang vận chuyển": bỏ, hay gắn vào bước cụ thể? | Đơn hàng |
 | Q10 | Một DB cho mỗi khách (single-tenant, cài riêng), hay một DB nhiều khách (multi-tenant)? | Toàn bộ `config/`, triển khai |
+| Q11 | Ô "Tổng công nợ" ở Báo cáo giám đốc **có** tính nợ đầu kỳ hay không? Hiện KHÔNG tính, trong khi Dashboard và Báo cáo công nợ thì CÓ — nên 2 màn ra 2 số khác nhau cho khách có nợ đầu kỳ (phát hiện khi viết test S1-12) | `reportController.js:669-685` (biến `agQ`) |
 
 Đề xuất mặc định cho Q10: **mỗi khách một DB** (cài riêng). Đơn giản, hợp với cách vận hành hiện tại, không phải thêm `tenant_id` vào mọi bảng. Chỉ là đề xuất, chờ chốt.
