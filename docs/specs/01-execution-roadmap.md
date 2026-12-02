@@ -28,7 +28,8 @@ Quyết định đã chốt: `docs/audit/00-decisions.md`.
 | S1-05 | ✅ Xong | Sửa 6 test theo quyết định D1, xóa 1 test theo D2, thêm test `R9b` khóa hành vi mới. **Không sửa code nghiệp vụ** |
 | S1-06 | ✅ Xong | Xóa 6 script test lẻ ở gốc `backend/` (quyết định D4) |
 
-**Nhóm 1B — XONG.** `npm test` = **323 test, 323 đạt, 0 lỗi** (chạy lặp 3 lần sau khi dựng lại DB test sạch, cùng kết quả).
+**Nhóm 1B — XONG. Nhóm 1C — đang làm.** `npm test` = **327 test**. Chạy lặp 17 lần: 14 lần **0 lỗi**;
+2 lần đỏ **một file** vì lỗi hạ tầng test có từ trước (xem "Lỗi test chập chờn" dưới) — không phải lỗi nghiệp vụ.
 
 | ID | Trạng thái | Ghi chú |
 |---|---|---|
@@ -119,7 +120,7 @@ Chỉ viết test, **không đổi code**. Nếu test lộ ra bug thì ghi lại
 | S1-20 | P0 | Phạm vi dữ liệu mặc định chặn: CUSTOM / giá trị rỗng → `1=0`; trả `{sql, params}` thay vì ghép chuỗi | `backend/src/core/dataScope.js`, 4 nơi gọi | **Chờ Q1**; S1-15 | S1-15 đổi sang kỳ vọng mới và pass; không còn `escapeSql` | `git revert` |
 | S1-21 | P0 | Áp phạm vi dữ liệu cho các đường đọc còn thiếu: chi tiết LSX, phân công, Gantt, thực thi, `task-by-code`, báo cáo KPI/máy/nhân viên, phế, lịch sử kho | `productionController.js`, `reportController.js`, `scrapController.js`, `inventoryController.js` | S1-20 | Test "phạm vi A gọi id B → 404" pass cho từng route | `git revert` |
 | S1-22 | P0 | Nhật ký đóng/hủy đóng LSX; không DELETE bản ghi duyệt khi hủy đóng | migration mới, `closingController.js`, `monthClose.js` | **Chờ Q3**; S1-10 | Đóng → hủy đóng → còn đủ 2 dòng log và bản ghi duyệt | Migration đảo (drop bảng log mới); `git revert` |
-| S1-23 | P0 | Gom `PUT /production-orders/:id` và xóa LSX vào transaction + `FOR UPDATE`, kiểm trạng thái sau khi khóa | `productionController.js` (khoảng dòng 519–807) | Test race mới cho 2 người sửa/xóa cùng lúc | Test race pass | `git revert` |
+| S1-23 | P0 | ✅ **Xong** — gom `PUT /production-orders/:id` và xóa LSX vào transaction + `FOR UPDATE`, kiểm trạng thái sau khi khóa | `productionController.js` (`update`, `remove`), `core/lib/deleteGuard.js` (thêm tham số `conn`) | — | `tests/production.race.test.js` (4 test) đỏ trước / xanh sau; bỏ khóa → đỏ lại | `git revert` |
 | S1-24 | P0 | Quyết định chặn tạm ở công đoạn Cắt: chặn, hoặc cho phép + ghi ngoại lệ | `productionController.js:257-261`, `app_settings` | **Chờ Q4** | Test cho cả 2 giá trị cấu hình | `git revert` |
 | S1-25 | P0 | Quyền báo cáo KPI, máy, nhân viên (`requireAnyPerm`) | `backend/src/modules/production/report.route.js` | **Chờ Q8** | Không quyền → 403 | `git revert` |
 | S1-26 | P1 | Đổi mật khẩu admin trên PRD (mật khẩu mặc định đã nằm trong lịch sử git); bắt đổi mật khẩu lần đầu cho admin khởi tạo | `authController.js:197-206` | Chủ dự án tự đổi trên PRD | Admin mới phải đổi mật khẩu khi đăng nhập lần đầu | `git revert` |
@@ -194,3 +195,24 @@ Chỉ viết test, **không đổi code**. Nếu test lộ ra bug thì ghi lại
 8. S1-22, S1-23.
 9. P2-01 → P2-03.
 10. P2-07.
+
+---
+
+## Lỗi test chập chờn chưa truy ra (ghi nhận 2026-12-02)
+
+Khoảng **3/17 lần** chạy `npm test`, **một file bất kỳ** bị đánh dấu đỏ với đúng hai chữ
+`'test failed'` trong khi **mọi test bên trong file đó đều đạt** — tức tiến trình của file thoát với
+mã khác 0 sau khi đã chạy xong, và thông báo lỗi bị ẩn.
+
+- Đã gặp ở 4 file khác nhau: `nvl.review1.api.test.js`, `receivables.totals.api.test.js`,
+  `nvl.finish.api.test.js`, `rolls.race.test.js`. Lần nào cũng chết trong `before()` sau ~0,5 giây. Mỗi lần một file khác → không phải lỗi của file nào cụ thể.
+- **Có từ trước S1-23** (gặp lần đầu trong phiên làm S1-16), nên không do thay đổi code nghiệp vụ nào.
+- Chạy riêng từng file đó đều xanh; chạy cặp file liền nhau cũng xanh.
+- Đã loại trừ: `migrate.js` lỗi, và `unhandledRejection`/`uncaughtException` (bẫy không nổ).
+- Nghi can còn lại: `admin.connect()` tới DB `postgres` thất bại (vd "too many clients already" khi
+  kết nối của file test trước chưa được DB thu hồi) — đã thêm thông báo rõ cho lần sau.
+- Đã đặt bẫy trong `backend/tests/helpers/db.js`: bắt `unhandledRejection` / `uncaughtException`
+  và in ra, để lần sau gặp thì thấy ngay nguyên nhân.
+
+**Cần một task riêng để truy nốt** (đề nghị mức P1 — chưa ảnh hưởng dữ liệu, nhưng làm bộ test mất
+tin cậy, dễ dẫn tới bỏ qua lỗi thật).
