@@ -28,7 +28,7 @@ Quyết định đã chốt: `docs/audit/00-decisions.md`.
 | S1-05 | ✅ Xong | Sửa 6 test theo quyết định D1, xóa 1 test theo D2, thêm test `R9b` khóa hành vi mới. **Không sửa code nghiệp vụ** |
 | S1-06 | ✅ Xong | Xóa 6 script test lẻ ở gốc `backend/` (quyết định D4) |
 
-**Nhóm 1B — đang làm.** `npm test` = **287 test, 287 đạt, 0 lỗi**.
+**Nhóm 1B — đang làm.** `npm test` = **293 test, 293 đạt, 0 lỗi**.
 
 | ID | Trạng thái | Ghi chú |
 |---|---|---|
@@ -36,7 +36,8 @@ Quyết định đã chốt: `docs/audit/00-decisions.md`.
 | S1-11 | ✅ Xong | `tests/closing.status.test.js` (7 test). Kiểm bằng cách **tắt tạm guard** `productionController.js:375` → 4 test đỏ, bật lại → xanh, nên test thật sự khóa được hành vi |
 | S1-12 | ✅ Xong | `tests/receivables.alloc.test.js` (15 test gọi trực tiếp `core/lib/receivables.js`) + `tests/receivables.totals.api.test.js` (6 test đối chiếu Dashboard ↔ Báo cáo giám đốc). **Phát hiện lệch số → câu hỏi Q11** |
 | S1-13 | ✅ Xong | `tests/money.visibility.test.js` (12 test qua API). Có hàm soi TOÀN BỘ JSON trả về, chặn cả trường tiền và con số tiền lọt ra. Kiểm bằng cách tắt tạm chốt ẩn tiền ở `deliveryController.js:99` → test đỏ |
-| S1-14 → S1-17 | ⬜ Chưa làm | |
+| S1-14 | ✅ Xong | `tests/authz.routes.test.js` (6 test). **Tự đọc bảng route Express** rồi gọi hết — thêm route ghi mới mà quên chốt quyền là test đỏ ngay, không phải nhớ cập nhật test. Kết quả: **101/101 route ghi đều trả 403**, xác nhận kết luận rà tay của audit 06 |
+| S1-15 → S1-17 | ⬜ Chưa làm | |
 
 **Lệch số phát hiện khi viết S1-12 (chờ chốt — câu hỏi Q11):** ô "Tổng công nợ" của Báo cáo giám đốc
 (`reportController.js:669-685`, biến `agQ`) là một câu SQL **riêng** chỉ đọc `delivery_notes`, nên
