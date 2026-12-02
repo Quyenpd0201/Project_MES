@@ -123,7 +123,7 @@ Chỉ viết test, **không đổi code**. Nếu test lộ ra bug thì ghi lại
 | S1-23 | P0 | ✅ **Xong** — gom `PUT /production-orders/:id` và xóa LSX vào transaction + `FOR UPDATE`, kiểm trạng thái sau khi khóa | `productionController.js` (`update`, `remove`), `core/lib/deleteGuard.js` (thêm tham số `conn`) | — | `tests/production.race.test.js` (4 test) đỏ trước / xanh sau; bỏ khóa → đỏ lại | `git revert` |
 | S1-24 | P0 | Quyết định chặn tạm ở công đoạn Cắt: chặn, hoặc cho phép + ghi ngoại lệ | `productionController.js:257-261`, `app_settings` | **Chờ Q4** | Test cho cả 2 giá trị cấu hình | `git revert` |
 | S1-25 | P0 | Quyền báo cáo KPI, máy, nhân viên (`requireAnyPerm`) | `backend/src/modules/production/report.route.js` | **Chờ Q8** | Không quyền → 403 | `git revert` |
-| S1-26 | P1 | Đổi mật khẩu admin trên PRD (mật khẩu mặc định đã nằm trong lịch sử git); bắt đổi mật khẩu lần đầu cho admin khởi tạo | `authController.js:197-206` | Chủ dự án tự đổi trên PRD | Admin mới phải đổi mật khẩu khi đăng nhập lần đầu | `git revert` |
+| S1-26 | P1 | ✅ **Xong phần code** — bắt đổi mật khẩu lần đầu cho admin khởi tạo: cột `must_change_password`, `POST /auth/change-password`, chốt chặn 403 `PASSWORD_CHANGE_REQUIRED` ở `requireAuth`, màn đổi mật khẩu bắt buộc trên web. Mật khẩu mới ≥ 8 ký tự + có chữ và số. ⏳ **Còn: chủ dự án tự đổi mật khẩu admin trên PRD** | migration mục 43, `authController.js`, `auth.route.js`, `core/requireAuth.js`, `src/ChangePasswordRequired.jsx`, `MesApp.jsx`, `src/mesApi.js` | — | `tests/auth.changePassword.test.js` (10 test) đỏ trước / xanh sau; tắt chốt chặn → đỏ lại; thử tay end-to-end trên DB test mới: `admin/admin123` vào được nhưng mọi API 403 tới khi đổi | Migration đảo (`DROP COLUMN must_change_password`); `git revert` |
 
 ---
 

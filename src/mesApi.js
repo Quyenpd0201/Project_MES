@@ -102,6 +102,8 @@ export const auth = {
   login: (data) => http(`/auth/login`, body("POST", data)),
   me: () => http(`/auth/me`),
   logout: () => http(`/auth/logout`, { method: "POST" }),
+  // S1-26 — tự đổi mật khẩu của chính mình; đổi xong backend thu hồi phiên cũ → phải đăng nhập lại.
+  changePassword: (data) => http(`/auth/change-password`, body("POST", data)),
 };
 
 export const production = {

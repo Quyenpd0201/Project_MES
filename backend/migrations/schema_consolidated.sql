@@ -3057,3 +3057,13 @@ CREATE TABLE IF NOT EXISTS public.sales_order_close_log (
 );
 CREATE INDEX IF NOT EXISTS idx_socl_order ON public.sales_order_close_log (sales_order_id, acted_at DESC);
 -- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 43) BẮT ĐỔI MẬT KHẨU LẦN ĐẦU (S1-26)
+--   Tài khoản admin do ensureSeedAdmin tự tạo dùng mật khẩu mặc định nằm trong mã nguồn public,
+--   nên phải bắt đổi ngay lần đăng nhập đầu. Chốt chặn ở requireAuth (backend), không chỉ ẩn UI.
+--   TRUE = chưa đổi, mọi API nghiệp vụ trả 403 PASSWORD_CHANGE_REQUIRED cho tới khi đổi xong.
+--   Mặc định FALSE → dữ liệu cũ KHÔNG ai bị chặn ngoài ý muốn.
+--   Chỉ áp cho admin tự tạo; tài khoản do admin tạo cho nhân viên không bị bắt đổi (đã chốt 2026-12-02).
+--   Gỡ (chạy tay): ALTER TABLE public.users DROP COLUMN IF EXISTS must_change_password;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT FALSE;
+-- ---------------------------------------------------------------------
