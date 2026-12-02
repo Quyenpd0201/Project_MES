@@ -1,7 +1,7 @@
 # 00 — Kiến trúc đích: Core · Config · Extensions
 
 > Trạng thái: **Bản nháp, chờ chủ dự án duyệt.** Viết ngày 2026-12-02 từ `docs/audit/01`–`09`.
-> Chưa có `docs/audit/00-decisions.md`. Những điểm chưa chốt được ghi thành **câu hỏi mở (Q…)** ở §8. Khi đã có quyết định thì cập nhật lại file này.
+> Quyết định đã chốt: `docs/audit/00-decisions.md` (D1–D4). Q1–Q10 ở §8 vẫn đang mở.
 > Giữ nguyên stack hiện tại: React 18 + Vite + Tailwind (web), Express 4 + node-pg (backend), PostgreSQL, Expo (mobile). Không viết lại hệ thống, chỉ **di chuyển dần** theo `01-execution-roadmap.md`.
 
 ## 1. Mục tiêu

@@ -11,6 +11,7 @@
 
 const db = require('../../core/db');
 const { hasAppPerm } = require('../../core/requireAuth');
+const { userName } = require('../../core/requestContext');
 const { getDataScope } = require('../../core/dataScope');
 const { getAppSettings } = require('../../core/lib/settings');
 const { moneyNoteFilter } = require('../../core/lib/money');
@@ -491,16 +492,17 @@ exports.close = async (req, res) => {
           l.loss_qty > EPS ? lossReason : (lossReason || 'Trả nhiều hơn số đề xuất'),
           threshold, l.requires_approval,
           l.requires_approval ? (req.user?.id || null) : null,
-          l.requires_approval ? (req.user?.name || null) : null,
+          l.requires_approval ? userName(req.user) : null,
           l.requires_approval ? new Date() : null,
-          req.user?.id || null, req.user?.name || null]);
+          req.user?.id || null, userName(req.user)]);
     }
     // 5 cột cờ đóng ghi ĐỦ một lần (DB không có CHECK closed_at ⇔ close_reason — ghi chú Đội A)
     await client.query(`
       UPDATE production_orders
          SET status = 'Hoàn thành', close_reason = $2, close_note = $3,
              closed_by = $4, closed_by_name = $5, closed_at = now()
-       WHERE id = $1`, [poId, closeReason, closeNote, req.user?.id || null, req.user?.name || null]);
+       WHERE id = $1`,
+      [poId, closeReason, closeNote, req.user?.id || null, userName(req.user)]);
     // Dùng lại recomputeOrder để đồng bộ posted_qty + ngày dòng đơn + trạng thái ĐƠN; guard close_reason
     // giữ nguyên trạng thái lệnh "Hoàn thành" vừa ghi. KHÔNG tự đổi trạng thái đơn ngoài hàm này (quyết định 15).
     await production._recomputeOrder(client, poId);

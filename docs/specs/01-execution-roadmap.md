@@ -13,6 +13,35 @@
 
 ---
 
+## Tiến độ (cập nhật 2026-12-02)
+
+Quyết định đã chốt: `docs/audit/00-decisions.md`.
+
+**Nhóm 1A — xong.** `npm test` = **223/223 đạt, 0 lỗi** (trước: 48 lỗi). Đã chạy lặp lại nhiều lần cho cùng kết quả.
+
+| ID | Trạng thái | Ghi chú |
+|---|---|---|
+| S1-01 | ⛔ Quyết định KHÔNG làm | Giữ test ở máy (quyết định D3). Chặn luôn task P3-09 (CI) |
+| S1-02 | ✅ Xong | `npm test`, `npm run test:keep`, `npm run test:reset` |
+| S1-03 | ✅ Xong | `scripts/reset-test-db.js`. Phát hiện bộ test dùng **2 DB** (`mes_test_hr`, `mes_test_rolls`), không phải 1 — audit 07 ghi thiếu. Dựng lại cả hai mới hết lỗi trùng mã |
+| S1-04 | ✅ Xong | `scripts/run-tests.js` tự bỏ qua 21 file test HR khi chưa có `src/modules/hr`, tự chạy lại khi gộp nhánh. Không sửa nội dung file test HR (để gộp nhánh không xung đột) |
+| S1-05 | ✅ Xong | Sửa 6 test theo quyết định D1, xóa 1 test theo D2, thêm test `R9b` khóa hành vi mới. **Không sửa code nghiệp vụ** |
+| S1-06 | ✅ Xong | Xóa 6 script test lẻ ở gốc `backend/` (quyết định D4) |
+
+**Nhóm 1B — đang làm.** `npm test` = **247 test, 247 đạt, 0 lỗi**.
+
+| ID | Trạng thái | Ghi chú |
+|---|---|---|
+| S1-10 | ✅ Xong | `tests/closing.api.test.js` (14 test qua API) + `tests/closing.window.test.js` (5 test thuần cho `closeWindow`). Tách ra 2 file vì **không thể** cấu hình "ngoài khoảng ngày" vào ngày cuối tháng (`open_day` bị kẹp về ngày cuối tháng) — biên và phép kẹp phải kiểm bằng `now` giả |
+| S1-11 → S1-17 | ⬜ Chưa làm | |
+
+**Lỗi code phát hiện khi viết S1-10 — ĐÃ SỬA (quyết định D5):** tên người thao tác không được ghi.
+5 chỗ đọc `req.user.name` (trường không tồn tại) → nay dùng chung `userName()` ở `core/requestContext.js`.
+
+Nhóm 1C phần lớn **chờ Q1–Q4, Q8**.
+
+---
+
 ## Giai đoạn 0 — Kiểm nốt những gì audit chưa kiểm (trước khi sửa)
 
 | ID | Task | File bị tác động | Tiên quyết | Nghiệm thu | Rollback |

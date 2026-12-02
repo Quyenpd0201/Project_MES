@@ -13,6 +13,7 @@
 
 const { vnToday } = require('./dates');
 const { getAppSettings } = require('./settings');
+const { userName } = require('../requestContext');
 
 /** Lỗi ngoài khoảng ngày mở chốt → controller trả 400. */
 class CloseWindowError extends Error {
@@ -87,7 +88,7 @@ async function ensurePeriod(client, user, now = new Date()) {
      VALUES ($1::date, $2, $3)
      ON CONFLICT (period_month) DO UPDATE SET updated_at = now()
      RETURNING id, period_month::text AS period_month`,
-    [month, user?.id || null, user?.name || null])).rows[0];
+    [month, user?.id || null, userName(user)])).rows[0];
   return row;
 }
 
@@ -102,7 +103,7 @@ async function upsertReview(client, { periodId, productionOrderId, decision, rea
            decided_by = EXCLUDED.decided_by, decided_by_name = EXCLUDED.decided_by_name, decided_at = now()
      RETURNING id, decision, reason, decided_by_name, decided_at`,
     [periodId, productionOrderId, decision, reason, JSON.stringify(snapshot || {}),
-      user?.id || null, user?.name || null])).rows[0];
+      user?.id || null, userName(user)])).rows[0];
 }
 
 /**
