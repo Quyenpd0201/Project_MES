@@ -198,21 +198,43 @@ Chỉ viết test, **không đổi code**. Nếu test lộ ra bug thì ghi lại
 
 ---
 
-## Lỗi test chập chờn chưa truy ra (ghi nhận 2026-12-02)
+## Lỗi test chập chờn — ĐÃ KHOANH VÙNG, chưa ra nguyên nhân (2026-12-02)
 
 Khoảng **3/17 lần** chạy `npm test`, **một file bất kỳ** bị đánh dấu đỏ với đúng hai chữ
-`'test failed'` trong khi **mọi test bên trong file đó đều đạt** — tức tiến trình của file thoát với
-mã khác 0 sau khi đã chạy xong, và thông báo lỗi bị ẩn.
+`'test failed'`, **không kèm thông báo gì**, trong khi **không test nào trong file đó thất bại** —
+chúng chưa kịp chạy.
 
-- Đã gặp ở 4 file khác nhau: `nvl.review1.api.test.js`, `receivables.totals.api.test.js`,
-  `nvl.finish.api.test.js`, `rolls.race.test.js`. Lần nào cũng chết trong `before()` sau ~0,5 giây. Mỗi lần một file khác → không phải lỗi của file nào cụ thể.
-- **Có từ trước S1-23** (gặp lần đầu trong phiên làm S1-16), nên không do thay đổi code nghiệp vụ nào.
-- Chạy riêng từng file đó đều xanh; chạy cặp file liền nhau cũng xanh.
-- Đã loại trừ: `migrate.js` lỗi, và `unhandledRejection`/`uncaughtException` (bẫy không nổ).
-- Nghi can còn lại: `admin.connect()` tới DB `postgres` thất bại (vd "too many clients already" khi
-  kết nối của file test trước chưa được DB thu hồi) — đã thêm thông báo rõ cho lần sau.
-- Đã đặt bẫy trong `backend/tests/helpers/db.js`: bắt `unhandledRejection` / `uncaughtException`
-  và in ra, để lần sau gặp thì thấy ngay nguyên nhân.
+**Đã xác định được bản chất:** dựng một file test giả gọi `process.exit(1)` thì node:test in ra
+**đúng y chữ ký** đó (`test at <file>:1:1` → `✖ <file>` → `'test failed'`). Nghĩa là **tiến trình
+chạy file test chết ngay khi vừa khởi động** (sau 0,3–0,5 giây), trước khi chạy test nào. Không phải
+lỗi nghiệp vụ, không phải lỗi trong test.
 
-**Cần một task riêng để truy nốt** (đề nghị mức P1 — chưa ảnh hưởng dữ liệu, nhưng làm bộ test mất
-tin cậy, dễ dẫn tới bỏ qua lỗi thật).
+Bộ dò nạp vào mọi tiến trình node (qua `NODE_OPTIONS`) đã bắt được 1 lần, với `smoke.test.js`:
+tiến trình ghi được dòng "BẮT ĐẦU" rồi biến mất sau **313 ms**, chưa kịp gọi `migrate.js`.
+
+**Đã loại trừ:**
+
+| Nghi can | Cách loại trừ |
+|---|---|
+| Cạn kết nối CSDL ("too many clients") | Đo thật trong lúc chạy: đỉnh **18/100** kết nối |
+| `migrate.js` lỗi | Đã in output của migrate khi lỗi — không nổ lần nào |
+| `before()` ném lỗi | node:test **có in** lỗi `before()` và quy cho *test*, chữ ký khác hẳn |
+| Lỗi chưa bắt (`unhandledRejection` / `uncaughtException`) | Đã đặt bẫy in ra — không nổ |
+| Thư viện mã máy (segfault) | `node_modules` không có file `.node` nào — toàn JS |
+| Mất mạng | Bộ test chỉ nói chuyện với PostgreSQL trên chính máy này và `127.0.0.1` |
+
+**Còn lại:** tiến trình thoát với mã khác 0, hoặc bị kill từ ngoài. Chưa rõ vì sao.
+Đã gặp ở **5 file khác nhau** (`nvl.review1`, `receivables.totals`, `nvl.finish`, `rolls.race`,
+`smoke`) → không phải lỗi của file nào cụ thể.
+
+**Đã để lại sẵn đầu mối trong `backend/tests/helpers/db.js`** cho lần sau:
+in output `migrate.js` khi lỗi, in mã thoát khi tiến trình thoát khác 0, bắt và in
+`unhandledRejection` / `uncaughtException`, và câu lỗi rõ khi không kết nối được DB `postgres`.
+
+**Chủ dự án quyết định tạm dừng truy** (2026-12-02) để làm việc khác. Khi quay lại: cách hiệu quả
+nhất đã thử là lặp `npm test` ở nền với bộ dò ghi **mỗi tiến trình một file log**, tỷ lệ tái hiện
+khoảng 1/6 lượt.
+
+**Vì sao vẫn nên truy nốt (đề nghị P1):** không ảnh hưởng dữ liệu, nhưng làm bộ test mất tin cậy.
+Quen bỏ qua màu đỏ thì hôm nào có lỗi thật sẽ lọt — mà cả giai đoạn 1 vừa rồi chính là dựng lưới
+an toàn bằng test.
