@@ -28,7 +28,7 @@ Quyết định đã chốt: `docs/audit/00-decisions.md`.
 | S1-05 | ✅ Xong | Sửa 6 test theo quyết định D1, xóa 1 test theo D2, thêm test `R9b` khóa hành vi mới. **Không sửa code nghiệp vụ** |
 | S1-06 | ✅ Xong | Xóa 6 script test lẻ ở gốc `backend/` (quyết định D4) |
 
-**Nhóm 1B — đang làm.** `npm test` = **318 test, 318 đạt, 0 lỗi** (chạy lặp 6 lần cùng kết quả, trong đó 2 lần sau khi dựng lại DB test sạch).
+**Nhóm 1B — XONG.** `npm test` = **323 test, 323 đạt, 0 lỗi** (chạy lặp 3 lần sau khi dựng lại DB test sạch, cùng kết quả).
 
 | ID | Trạng thái | Ghi chú |
 |---|---|---|
@@ -39,7 +39,7 @@ Quyết định đã chốt: `docs/audit/00-decisions.md`.
 | S1-14 | ✅ Xong | `tests/authz.routes.test.js` (6 test). **Tự đọc bảng route Express** rồi gọi hết — thêm route ghi mới mà quên chốt quyền là test đỏ ngay, không phải nhớ cập nhật test. Kết quả: **101/101 route ghi đều trả 403**, xác nhận kết luận rà tay của audit 06 |
 | S1-15 | ✅ Xong | `tests/datascope.test.js` (12 test). Ghi lại **hành vi hiện tại**, kể cả các chỗ thoáng (B1, B2) — xem ghi chú dưới |
 | S1-16 | ✅ Xong | `tests/deliveries.flow.test.js` (13 test qua API). Phủ: phiếu mới luôn "Bản nháp" → giao hàng trừ kho FIFO + sinh phiếu xuất `PXK` + đổi trạng thái đơn (1 phần / Hoàn thành); chặn giao lần 2, chặn khi thiếu tồn, chặn khi đơn đã đóng (`close_reason`), chặn khi vượt hạn mức nợ; khách trả hàng một phần nhập lại đúng lô + trừ công nợ + đơn rời "Hoàn thành"; chặn trả vượt, trả khi còn nháp, trả dòng của phiếu khác; xóa phiếu đã giao bị chặn. Kiểm bằng cách **tắt tạm 5 chốt chặn** (`deliveryController.js:352/650/670/783`, `deleteGuard.js:36`) → đúng 5 test tương ứng đỏ, bật lại → xanh |
-| S1-17 | ⬜ Chưa làm | |
+| S1-17 | ✅ Xong | `tests/closing.race.test.js` (5 test). Đóng lệnh + lập phiếu trả NVL **cùng lúc** trên cùng lệnh: cả hai trả hết → đúng 1 bên thành công; mỗi bên trả một nửa → cả hai thành công, tổng nhập lại đúng; bấm Đóng hai lần → chỉ 1 lần đóng, 1 phiếu trả; hai lệnh khác nhau cùng một NVL → không deadlock; trả xong rồi đóng → bên đóng không ghi hao hụt trên số cũ. Race dựng **chắc chắn** (không dựa may rủi) bằng helper mới `tests/helpers/race.js` — test giữ khóa cấp mã `code:inventory_transactions` tới khi cả hai request đang chờ khóa. Helper tách từ `nvl.request.race.test.js` (file đó nay dùng chung, không nhân bản). Kiểm bằng cách **bỏ khóa dòng** ở `closingController.js:406-409` → 3 test đỏ (NVL trả 2 lần, đóng lệnh 2 lần, hao hụt tính trên số cũ); bỏ khóa ở `productionController.js:1197-1198` → 3 test đỏ. Kết luận: **hai API đang khóa cùng thứ tự (outbound_slips → production_orders), không deadlock, không lệch kho** |
 
 **Ghi chú S1-15 — test này ghi HIỆN TRẠNG, không phải hành vi mong muốn.** Hai điểm audit 06 chấm,
 đã được khóa lại để khi siết (câu hỏi **Q1**) thì chỗ nào đổi sẽ hiện ra ngay thành test đỏ kèm hướng dẫn:
@@ -67,7 +67,7 @@ test đỏ **chập chờn** (gặp 1 lần trong 4 lần chạy). Nay có hàm 
 **Lỗi code phát hiện khi viết S1-10 — ĐÃ SỬA (quyết định D5):** tên người thao tác không được ghi.
 5 chỗ đọc `req.user.name` (trường không tồn tại) → nay dùng chung `userName()` ở `core/requestContext.js`.
 
-Nhóm 1C phần lớn **chờ Q1–Q4, Q8**.
+Nhóm 1B hết việc. Nhóm 1C phần lớn **chờ Q1–Q4, Q8**.
 
 ---
 
