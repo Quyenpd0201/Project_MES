@@ -28,7 +28,7 @@ Quyết định đã chốt: `docs/audit/00-decisions.md`.
 | S1-05 | ✅ Xong | Sửa 6 test theo quyết định D1, xóa 1 test theo D2, thêm test `R9b` khóa hành vi mới. **Không sửa code nghiệp vụ** |
 | S1-06 | ✅ Xong | Xóa 6 script test lẻ ở gốc `backend/` (quyết định D4) |
 
-**Nhóm 1B — đang làm.** `npm test` = **305 test, 305 đạt, 0 lỗi** (chạy lặp 4 lần cùng kết quả).
+**Nhóm 1B — đang làm.** `npm test` = **318 test, 318 đạt, 0 lỗi** (chạy lặp 6 lần cùng kết quả, trong đó 2 lần sau khi dựng lại DB test sạch).
 
 | ID | Trạng thái | Ghi chú |
 |---|---|---|
@@ -38,7 +38,8 @@ Quyết định đã chốt: `docs/audit/00-decisions.md`.
 | S1-13 | ✅ Xong | `tests/money.visibility.test.js` (12 test qua API). Có hàm soi TOÀN BỘ JSON trả về, chặn cả trường tiền và con số tiền lọt ra. Kiểm bằng cách tắt tạm chốt ẩn tiền ở `deliveryController.js:99` → test đỏ |
 | S1-14 | ✅ Xong | `tests/authz.routes.test.js` (6 test). **Tự đọc bảng route Express** rồi gọi hết — thêm route ghi mới mà quên chốt quyền là test đỏ ngay, không phải nhớ cập nhật test. Kết quả: **101/101 route ghi đều trả 403**, xác nhận kết luận rà tay của audit 06 |
 | S1-15 | ✅ Xong | `tests/datascope.test.js` (12 test). Ghi lại **hành vi hiện tại**, kể cả các chỗ thoáng (B1, B2) — xem ghi chú dưới |
-| S1-16, S1-17 | ⬜ Chưa làm | |
+| S1-16 | ✅ Xong | `tests/deliveries.flow.test.js` (13 test qua API). Phủ: phiếu mới luôn "Bản nháp" → giao hàng trừ kho FIFO + sinh phiếu xuất `PXK` + đổi trạng thái đơn (1 phần / Hoàn thành); chặn giao lần 2, chặn khi thiếu tồn, chặn khi đơn đã đóng (`close_reason`), chặn khi vượt hạn mức nợ; khách trả hàng một phần nhập lại đúng lô + trừ công nợ + đơn rời "Hoàn thành"; chặn trả vượt, trả khi còn nháp, trả dòng của phiếu khác; xóa phiếu đã giao bị chặn. Kiểm bằng cách **tắt tạm 5 chốt chặn** (`deliveryController.js:352/650/670/783`, `deleteGuard.js:36`) → đúng 5 test tương ứng đỏ, bật lại → xanh |
+| S1-17 | ⬜ Chưa làm | |
 
 **Ghi chú S1-15 — test này ghi HIỆN TRẠNG, không phải hành vi mong muốn.** Hai điểm audit 06 chấm,
 đã được khóa lại để khi siết (câu hỏi **Q1**) thì chỗ nào đổi sẽ hiện ra ngay thành test đỏ kèm hướng dẫn:
