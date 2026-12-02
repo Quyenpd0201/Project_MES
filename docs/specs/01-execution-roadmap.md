@@ -28,12 +28,13 @@ Quyết định đã chốt: `docs/audit/00-decisions.md`.
 | S1-05 | ✅ Xong | Sửa 6 test theo quyết định D1, xóa 1 test theo D2, thêm test `R9b` khóa hành vi mới. **Không sửa code nghiệp vụ** |
 | S1-06 | ✅ Xong | Xóa 6 script test lẻ ở gốc `backend/` (quyết định D4) |
 
-**Nhóm 1B — đang làm.** `npm test` = **247 test, 247 đạt, 0 lỗi**.
+**Nhóm 1B — đang làm.** `npm test` = **254 test, 254 đạt, 0 lỗi**.
 
 | ID | Trạng thái | Ghi chú |
 |---|---|---|
 | S1-10 | ✅ Xong | `tests/closing.api.test.js` (14 test qua API) + `tests/closing.window.test.js` (5 test thuần cho `closeWindow`). Tách ra 2 file vì **không thể** cấu hình "ngoài khoảng ngày" vào ngày cuối tháng (`open_day` bị kẹp về ngày cuối tháng) — biên và phép kẹp phải kiểm bằng `now` giả |
-| S1-11 → S1-17 | ⬜ Chưa làm | |
+| S1-11 | ✅ Xong | `tests/closing.status.test.js` (7 test). Kiểm bằng cách **tắt tạm guard** `productionController.js:375` → 4 test đỏ, bật lại → xanh, nên test thật sự khóa được hành vi |
+| S1-12 → S1-17 | ⬜ Chưa làm | |
 
 **Lỗi code phát hiện khi viết S1-10 — ĐÃ SỬA (quyết định D5):** tên người thao tác không được ghi.
 5 chỗ đọc `req.user.name` (trường không tồn tại) → nay dùng chung `userName()` ở `core/requestContext.js`.
