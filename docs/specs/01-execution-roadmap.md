@@ -198,43 +198,66 @@ Chỉ viết test, **không đổi code**. Nếu test lộ ra bug thì ghi lại
 
 ---
 
-## Lỗi test chập chờn — ĐÃ KHOANH VÙNG, chưa ra nguyên nhân (2026-12-02)
+## Lỗi test chập chờn — ĐÃ BIẾT TIẾN TRÌNH CHẾT THẾ NÀO; đã gài bẫy tự chụp (2026-12-03)
 
-Khoảng **3/17 lần** chạy `npm test`, **một file bất kỳ** bị đánh dấu đỏ với đúng hai chữ
+Khoảng **1/11 lượt** chạy `npm test`, **một file bất kỳ** bị đánh dấu đỏ với đúng hai chữ
 `'test failed'`, **không kèm thông báo gì**, trong khi **không test nào trong file đó thất bại** —
-chúng chưa kịp chạy.
+chúng chưa kịp chạy. Chạy lại file đó riêng thì luôn xanh.
 
-**Đã xác định được bản chất:** dựng một file test giả gọi `process.exit(1)` thì node:test in ra
-**đúng y chữ ký** đó (`test at <file>:1:1` → `✖ <file>` → `'test failed'`). Nghĩa là **tiến trình
-chạy file test chết ngay khi vừa khởi động** (sau 0,3–0,5 giây), trước khi chạy test nào. Không phải
-lỗi nghiệp vụ, không phải lỗi trong test.
+### Đã đo được (2026-12-03)
 
-Bộ dò nạp vào mọi tiến trình node (qua `NODE_OPTIONS`) đã bắt được 1 lần, với `smoke.test.js`:
-tiến trình ghi được dòng "BẮT ĐẦU" rồi biến mất sau **313 ms**, chưa kịp gọi `migrate.js`.
+| Câu hỏi | Trả lời |
+|---|---|
+| Tiến trình thoát mã mấy? | **3221226505 = `0xC0000409`** — mã Windows cho **chính Node tự abort ở tầng native** |
+| Bị giết từ ngoài không? | **Không.** Bẫy mọi tín hiệu (SIGTERM/SIGINT/SIGBREAK/SIGHUP) — không nhận tín hiệu nào |
+| Chết ở bước nào? | Đang **nạp module** (bước cuối ghi được: `materialGate`), mốc **~261ms**, trước khi chạy test nào |
+| Vì sao không in gì? | Chết cứng: **không bẫy JS nào kịp chạy**, kể cả `process.on('exit')`. Không có lỗi JS nào được ném |
 
-**Đã loại trừ:**
+**Vì sao trước đây "không thấy gì":** bẫy cũ in ra `console.error`. Tiến trình con của node:test ghi
+stderr qua ống dẫn, mà **ống này mất chữ khi tiến trình chết ngay sau khi ghi**. Bẫy phải ghi
+`appendFileSync` thẳng ra file mới thấy được.
+
+**Lưu ý khi đọc log kiểu này:** Windows **tái dùng PID**, nên hai tiến trình khác nhau có thể ghi
+chung một file log đặt tên theo pid. Đã suýt kết luận sai vì chuyện này — phải tách theo dòng
+`BẮT ĐẦU` trước khi quy kết.
+
+### Đã loại trừ
 
 | Nghi can | Cách loại trừ |
 |---|---|
-| Cạn kết nối CSDL ("too many clients") | Đo thật trong lúc chạy: đỉnh **18/100** kết nối |
+| Cạn kết nối CSDL | Đo thật trong lúc chạy: đỉnh **18/100** kết nối |
 | `migrate.js` lỗi | Đã in output của migrate khi lỗi — không nổ lần nào |
-| `before()` ném lỗi | node:test **có in** lỗi `before()` và quy cho *test*, chữ ký khác hẳn |
-| Lỗi chưa bắt (`unhandledRejection` / `uncaughtException`) | Đã đặt bẫy in ra — không nổ |
+| Lỗi lúc nạp module (vd tên DB test sai) | Dựng file giả gây lỗi nạp → node **in đầy đủ stack**, chữ ký khác hẳn |
+| Lỗi JS chưa bắt | Bẫy `uncaughtException`/`unhandledRejection` ghi ra file — không nổ |
+| Code tự gọi `process.exit` | `grep` toàn bộ `src/`, `app.js`, `tests/` — **không có chỗ nào gọi** |
+| Chết cứng kiểu segfault | Windows Event Log không có sự kiện crash nào của node |
 | Thư viện mã máy (segfault) | `node_modules` không có file `.node` nào — toàn JS |
+| Compile cache của Node | Không bật ở đâu (`.env`, `package.json`, `.npmrc`) |
 | Mất mạng | Bộ test chỉ nói chuyện với PostgreSQL trên chính máy này và `127.0.0.1` |
 
-**Còn lại:** tiến trình thoát với mã khác 0, hoặc bị kill từ ngoài. Chưa rõ vì sao.
-Đã gặp ở **5 file khác nhau** (`nvl.review1`, `receivables.totals`, `nvl.finish`, `rolls.race`,
-`smoke`) → không phải lỗi của file nào cụ thể.
+### Còn lại
 
-**Đã để lại sẵn đầu mối trong `backend/tests/helpers/db.js`** cho lần sau:
-in output `migrate.js` khi lỗi, in mã thoát khi tiến trình thoát khác 0, bắt và in
-`unhandledRejection` / `uncaughtException`, và câu lỗi rõ khi không kết nối được DB `postgres`.
+Chưa biết **vì sao** Node abort. Cần stack gốc tầng native của đúng lần xảy ra. Đã chạy **16 lượt**
+ở môi trường sạch (có bật báo cáo chẩn đoán) nhưng **không tái hiện** — tần suất quá thấp để ngồi chờ.
 
-**Chủ dự án quyết định tạm dừng truy** (2026-12-02) để làm việc khác. Khi quay lại: cách hiệu quả
-nhất đã thử là lặp `npm test` ở nền với bộ dò ghi **mỗi tiến trình một file log**, tỷ lệ tái hiện
-khoảng 1/6 lượt.
+### Đã gài bẫy TỰ CHỤP, không cần ai ngồi dò (`scripts/run-tests.js`)
 
-**Vì sao vẫn nên truy nốt (đề nghị P1):** không ảnh hưởng dữ liệu, nhưng làm bộ test mất tin cậy.
-Quen bỏ qua màu đỏ thì hôm nào có lỗi thật sẽ lọt — mà cả giai đoạn 1 vừa rồi chính là dựng lưới
-an toàn bằng test.
+Lần xảy ra tiếp theo sẽ tự được ghi lại vào `backend/.test-reports/` và `npm test` in ra một khung
+chữ to báo "ĐÃ CHỤP ĐƯỢC". Hai lưới độc lập:
+
+1. **`--report-on-fatalerror` của Node** → file `report.*.json` có **stack gốc tầng native + lý do
+   abort**. Phải truyền qua `NODE_OPTIONS`, **không phải dòng lệnh**: node:test chạy mỗi file test
+   trong một tiến trình con và cờ dòng lệnh **không lan xuống đó** (đã thử: không ghi được gì).
+   Lưới này phụ thuộc việc Node kịp chạy trình xử lý lỗi của nó.
+2. **Reporter phụ `scripts/test-crash-reporter.mjs`** → `crash.log` ghi **file nào + mã thoát**.
+   Chạy ở tiến trình **cha** nên **luôn** ghi được, kể cả khi tiến trình con chết không kịp dọn gì.
+
+Đã kiểm chứng cả hai bằng lỗi fatal thật (hết bộ nhớ): `crash.log` ghi đúng file + mã thoát,
+`report.*.json` ghi đúng lý do (`Allocation failed - JavaScript heap out of memory`) + native stack.
+Chạy bình thường thì không in gì thêm và **không để lại thư mục rác** (đã thử 2 lượt, 337/337).
+
+**Việc cần làm khi thấy khung chữ đó:** gửi `backend/.test-reports/` cho người sửa. Lúc đó sẽ có
+đủ dữ kiện để kết luận, thay vì phải ngồi dò hàng chục lượt như hai ngày nay.
+
+**Vì sao vẫn nên truy nốt:** không ảnh hưởng dữ liệu, nhưng làm bộ test mất tin cậy. Quen bỏ qua
+màu đỏ thì hôm nào có lỗi thật sẽ lọt — mà cả giai đoạn 1 vừa rồi chính là dựng lưới an toàn bằng test.
