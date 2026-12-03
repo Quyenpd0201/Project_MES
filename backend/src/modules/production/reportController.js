@@ -566,7 +566,7 @@ exports.employeeTasks = async (req, res) => {
 
 // Quy\u1ec1n xem ti\u1ec1n (doanh thu/c\u00f4ng n\u1ee3) \u2014 helper d\u00f9ng chung
 const { canViewAmounts, moneyNoteFilter } = require('../../core/lib/money');
-const { receivableTotals, debtAgeSql } = require('../../core/lib/receivables');
+const { receivableTotals } = require('../../core/lib/receivables');
 
 // GET /reports/director?period=week|month \u2014 B\u00e1o c\u00e1o t\u1ed5ng h\u1ee3p cho gi\u00e1m \u0111\u1ed1c (3 kh\u1ed1i)
 exports.director = async (req, res) => {
@@ -584,7 +584,7 @@ exports.director = async (req, res) => {
     const debt = await receivableTotals(db);
     const badDays = debt.settings.bad_days;
 
-    const [salesQ, moneyQ, poQ, scrapQ, shortQ, lowQ, empRows, agQ, custQ, salesListQ, deliveriesListQ] = await Promise.all([
+    const [salesQ, moneyQ, poQ, scrapQ, shortQ, lowQ, empRows, salesListQ, deliveriesListQ] = await Promise.all([
       // Kh\u1ed1i 1: \u0111\u01a1n h\u00e0ng trong k\u1ef3 + gi\u00e1 tr\u1ecb + \u0111\u00e3 giao / ch\u01b0a giao (theo \u0111\u01a1n)
       db.query(`
         WITH ord AS (
@@ -665,39 +665,10 @@ exports.director = async (req, res) => {
         ORDER BY COALESCE(oh.qty,0) / lim.min_qty ASC`),
       // Kh\u1ed1i 3: hi\u1ec7u su\u1ea5t t\u1eebng nh\u00e2n vi\u00ean \u2014 D\u00d9NG CHUNG v\u1edbi m\u00e0n Hi\u1ec7u su\u1ea5t nh\u00e2n vi\u00ean (employeeRows), c\u00f9ng k\u1ef3
       employeeRows({ fromDate: f, toDate: t }),
-      // Công nợ phải thu (as-of-now, loại Bản nháp/Đã hủy) — tổng + quá hạn + tuổi nợ
-      db.query(`
-        WITH openn AS (
-          SELECT dn.customer_id, (dn.total_amount - dn.paid_amount) AS due, ${debtAgeSql('dn')} AS age
-          FROM delivery_notes dn
-          WHERE ${moneyNoteFilter('dn')}
-            AND (dn.total_amount - dn.paid_amount) > 0
-        )
-        SELECT COALESCE(SUM(due),0)::numeric AS total_debt,
-               COUNT(DISTINCT customer_id)::int AS customer_count,
-               COALESCE(SUM(due) FILTER (WHERE age>$1),0)::numeric AS overdue_amount,
-               COALESCE(SUM(due) FILTER (WHERE age<=$1),0)::numeric AS intime_amount,
-               COUNT(*) FILTER (WHERE age>$1)::int AS overdue_count,
-               COALESCE(SUM(due) FILTER (WHERE age<=30),0)::numeric AS b_m1,
-               COALESCE(SUM(due) FILTER (WHERE age>30 AND age<=60),0)::numeric AS b_m2,
-               COALESCE(SUM(due) FILTER (WHERE age>60 AND age<=180),0)::numeric AS b_m3_6,
-               COALESCE(SUM(due) FILTER (WHERE age>180),0)::numeric AS b_gt6
-        FROM openn`, [badDays]),
-      // Công nợ theo khách hàng (tuổi nợ) — top 8
-      db.query(`
-        WITH openn AS (
-          SELECT dn.customer_id, c.name AS customer_name, (dn.total_amount - dn.paid_amount) AS due, ${debtAgeSql('dn')} AS age
-          FROM delivery_notes dn LEFT JOIN customers c ON c.id=dn.customer_id
-          WHERE ${moneyNoteFilter('dn')}
-            AND (dn.total_amount - dn.paid_amount) > 0
-        )
-        SELECT COALESCE(MAX(customer_name),'(không rõ)') AS name,
-               COALESCE(SUM(due),0)::numeric AS debt,
-               COALESCE(SUM(due) FILTER (WHERE age<=30),0)::numeric AS b_m1,
-               COALESCE(SUM(due) FILTER (WHERE age>30 AND age<=60),0)::numeric AS b_m2,
-               COALESCE(SUM(due) FILTER (WHERE age>60 AND age<=180),0)::numeric AS b_m3_6,
-               COALESCE(SUM(due) FILTER (WHERE age>180),0)::numeric AS b_gt6
-        FROM openn GROUP BY customer_id ORDER BY debt DESC LIMIT 8`), // theo khách (không gộp nhầm 2 khách trùng tên)
+      // Q11 — Công nợ: KHÔNG tự viết SQL ở đây nữa. Mọi số công nợ (tổng, quá hạn, tuổi nợ, theo khách)
+      // lấy từ receivableTotals() đã gọi ở trên, nên LUÔN khớp Dashboard và Báo cáo công nợ và
+      // LUÔN gồm nợ đầu kỳ. Trước đây hai câu SQL riêng ở chỗ này chỉ đọc delivery_notes nên thiếu
+      // nợ đầu kỳ → cùng một màn mà ô "Phải thu" có, ô "Tổng công nợ" lại không (vi phạm luật 10).
       // Danh sách đơn hàng trong kỳ
       db.query(`
         SELECT so.id, so.order_code, so.order_date, c.name AS customer_name,
@@ -829,19 +800,19 @@ exports.director = async (req, res) => {
       },
       // Công nợ phải thu (as-of-now) — cho tab Kinh doanh; chỉ trả khi có quyền xem tiền
       receivables: showAmt ? (() => {
-        const a = agQ.rows[0];
         return {
           overdue_days: badDays,
-          total_debt: num(a.total_debt),
-          // Phải thu / đã thu / trả trước: từ receivableTotals — cùng số với Dashboard & Báo cáo công nợ.
+          // TẤT CẢ từ receivableTotals — cùng số với Dashboard & Báo cáo công nợ, đã gồm nợ đầu kỳ.
           // Đã thu GỒM tiền trả trước chưa trừ vào phiếu giao.
+          total_debt: num(debt.debt),
           billed_total: num(debt.billed),
           collected_total: num(debt.paid),
           credit_total: num(debt.credit),
-          customer_count: a.customer_count,
-          overdue_amount: num(a.overdue_amount),
-          intime_amount: num(a.intime_amount),
-          overdue_count: a.overdue_count,
+          customer_count: debt.customer_count,
+          overdue_amount: num(debt.overdue),
+          // Trong hạn = còn nợ − quá hạn (không tính lại từ đầu → không có cách nào lệch nhau).
+          intime_amount: num(debt.debt - debt.overdue),
+          overdue_count: debt.overdue_count,
           // Top khách NỢ XẤU (có tiền quá hạn), nhiều tiền quá hạn nhất trước — cùng nguồn với Báo cáo công nợ
           ...(() => {
             const bad = debt.rows.filter((x) => x.is_bad)
@@ -855,12 +826,21 @@ exports.director = async (req, res) => {
               })),
             };
           })(),
-          // Tuổi nợ (từ ngày giao): ≤1 tháng (0–30) · 1–2 tháng (31–60) · 2–6 tháng (61–180) · trên 6 tháng (>180)
-          buckets: { m1: num(a.b_m1), m2: num(a.b_m2), m3_6: num(a.b_m3_6), gt6: num(a.b_gt6) },
-          by_customer: custQ.rows.map((r) => ({
-            name: r.name, debt: num(r.debt),
-            m1: num(r.b_m1), m2: num(r.b_m2), m3_6: num(r.b_m3_6), gt6: num(r.b_gt6),
-          })),
+          // Tuổi nợ: ≤1 tháng (0–30) · 1–2 tháng (31–60) · 2–6 tháng (61–180) · trên 6 tháng (>180).
+          // Tính từ ngày giao với phiếu giao, từ cutoff_date với nợ đầu kỳ. Σ 4 khoảng = total_debt.
+          buckets: {
+            m1: num(debt.buckets.m1), m2: num(debt.buckets.m2),
+            m3_6: num(debt.buckets.m3_6), gt6: num(debt.buckets.gt6),
+          },
+          // Top 8 khách nợ nhiều nhất — cùng nguồn, nên khách chỉ có nợ đầu kỳ cũng hiện ra.
+          by_customer: debt.rows
+            .filter((r) => r.debt > 0)
+            .sort((x, y) => y.debt - x.debt)
+            .slice(0, 8)
+            .map((r) => ({
+              name: r.customer_name || '(không rõ)', debt: num(r.debt),
+              m1: num(r.b_m1), m2: num(r.b_m2), m3_6: num(r.b_m3_6), gt6: num(r.b_gt6),
+            })),
         };
       })() : null,
     });

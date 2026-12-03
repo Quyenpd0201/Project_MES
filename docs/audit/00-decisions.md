@@ -36,8 +36,19 @@
 - **Đã làm theo:** test `closing.api.test.js` — "Đóng lệnh ghi đủ TÊN người thao tác ở cả 3 bảng" khóa lại cả 3 cột. `npm test` = 247/247 đạt.
 - **Lưu ý về dữ liệu cũ:** các lệnh đã đóng **trước** bản sửa này vẫn NULL — không khôi phục được. Muốn truy được người đóng từ nay trở đi thì dùng cột `closed_by` (vẫn luôn có ID). Việc làm **nhật ký đầy đủ** vẫn là câu hỏi **Q3** và task **S1-22**.
 
+### D6 — Q11: ô "Tổng công nợ" ở Báo cáo giám đốc CÓ tính nợ đầu kỳ
+- **Ngày:** 2026-12-03
+- **Chốt:** **Tính cả nợ đầu kỳ**, cho khớp Dashboard và Báo cáo công nợ.
+- **Lỗi đã phát hiện:** `core/lib/receivables.js` đã có hàm dùng chung `receivableTotals()`, ghi rõ trong comment là "MỘT công thức cho mọi màn". Dashboard dùng đúng, nhưng Báo cáo giám đốc chỉ **dùng một nửa**: "Phải thu / Đã thu / Trả trước" lấy từ hàm dùng chung (nên có nợ đầu kỳ), còn "Tổng công nợ", số khách, quá hạn / trong hạn, tuổi nợ và danh sách theo khách lại lấy từ **hai câu SQL viết riêng ngay trong `reportController.js`** chỉ đọc `delivery_notes`. Hệ quả: cùng một màn mà ô "Phải thu" có nợ đầu kỳ, ô "Tổng công nợ" lại không — và lệch so với Dashboard.
+- **Đã làm theo:** **không sửa con số ở báo cáo**, mà **bỏ hai câu SQL trùng** và lấy tất cả từ hàm dùng chung; phần còn thiếu (tuổi nợ) được bổ sung vào chính hàm dùng chung nên mọi màn sau này dùng chung một nguồn. `reportController.js` giảm 38 dòng.
+- **Hai chỗ phải tự quyết, đều theo định nghĩa ĐÃ CÓ, không đặt ra giá trị nghiệp vụ mới:**
+  1. Nợ đầu kỳ xếp vào khoảng tuổi theo **tuổi của chính nó** (`CURRENT_DATE − cutoff_date`) — đúng tuổi mà `customerDebts()` đang dùng để xếp nó quá hạn hay chưa.
+  2. `overdue_count` vẫn đếm **số khoản** (phiếu giao quá hạn), nợ đầu kỳ quá hạn tính là 1 khoản cho mỗi khách — giống cách `open_count` đang làm. Nếu muốn đổi thành đếm **số khách** thì nói, sửa vài dòng.
+- **Đã kiểm chứng:** 6 test mới trong `tests/receivables.totals.api.test.js` (đỏ trước, xanh sau), trong đó có test khoá "Σ 4 khoảng tuổi nợ = Tổng công nợ". Hai test cũ khoá hiện trạng sai đã bỏ đúng theo chỉ dẫn ghi trong chính chúng. `npm test` = **341/341** đạt. Kiểm ngược 2 chiều: bỏ phần nợ đầu kỳ khỏi tuổi nợ → 3 test đỏ; để "Tổng công nợ" lệch 1 đồng khỏi nguồn chung → 3 test đỏ.
+- **Lưu ý:** thay đổi này đụng hàm tiền dùng chung mà **chốt chặn hạn mức nợ khi giao hàng** (`debtBlockMessage`) cũng gọi. Chỉ **THÊM** cột tuổi nợ, không sửa `debt`/`overdue_debt`/`credit` — các số cũ giữ nguyên từng đồng (cả bộ test là lưới chặn).
+
 ## Chưa chốt
 
-Q1–Q11 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở**. Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
+Q1–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 đã chốt — xem D6). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
 
-Nhắc lại ngắn: Q1 phạm vi dữ liệu theo nhà máy · Q2 tách quyền xem/sửa tiền · Q3 nhật ký đóng/hủy đóng lệnh · Q4 chặn tạm công đoạn Cắt · Q5 nhánh `mobile-hr` · Q6 QC và OEE · Q7 phiếu giao/công nợ thuộc MES hay ERP · Q8 role xem báo cáo · Q9 trạng thái "Đang vận chuyển" · Q10 mỗi khách một DB hay dùng chung · Q11 ô "Tổng công nợ" ở Báo cáo giám đốc có tính nợ đầu kỳ hay không.
+Nhắc lại ngắn: Q1 phạm vi dữ liệu theo nhà máy · Q2 tách quyền xem/sửa tiền · Q3 nhật ký đóng/hủy đóng lệnh · Q4 chặn tạm công đoạn Cắt · Q5 nhánh `mobile-hr` · Q6 QC và OEE · Q7 phiếu giao/công nợ thuộc MES hay ERP · Q8 role xem báo cáo · Q9 trạng thái "Đang vận chuyển" · Q10 mỗi khách một DB hay dùng chung.

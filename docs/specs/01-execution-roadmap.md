@@ -60,10 +60,12 @@ nhiên tình cờ toàn chữ số, mã test thành "mã lớn nhất" → phi�
 test đỏ **chập chờn** (gặp 1 lần trong 4 lần chạy). Nay có hàm chung `testCode(prefix)` ở
 `tests/helpers/fixtures.js` luôn chèn dấu `-` nên không thể khớp dạng đó nữa.
 
-**Lệch số phát hiện khi viết S1-12 (chờ chốt — câu hỏi Q11):** ô "Tổng công nợ" của Báo cáo giám đốc
-(`reportController.js:669-685`, biến `agQ`) là một câu SQL **riêng** chỉ đọc `delivery_notes`, nên
-**không có nợ đầu kỳ**; còn `receivableTotals()` (Dashboard, Báo cáo công nợ) thì **có**. Khách có nợ
-đầu kỳ ⇒ hai màn ra hai con số. Hiện trạng đã được 2 test ghi lại, test sẽ **tự đỏ** khi chữa.
+**Lệch số phát hiện khi viết S1-12 — ĐÃ SỬA (2026-12-03, Q11 chốt: tính cả nợ đầu kỳ):**
+ô "Tổng công nợ" của Báo cáo giám đốc trước đây dùng SQL riêng chỉ đọc `delivery_notes` nên thiếu nợ
+đầu kỳ, lệch với Dashboard và Báo cáo công nợ. Đã **bỏ hai câu SQL trùng** trong `reportController.js`
+(giảm 38 dòng) và lấy hết từ `core/lib/receivables.js` → `receivableTotals()`; bổ sung **tuổi nợ** vào
+chính hàm dùng chung nên mọi màn dùng một nguồn. Chi tiết và 2 chỗ phải tự quyết: `docs/audit/00-decisions.md` **D6**.
+Kiểm chứng: 6 test mới (đỏ trước / xanh sau), `npm test` 341/341, kiểm ngược 2 chiều đều đỏ lại.
 
 **Lỗi code phát hiện khi viết S1-10 — ĐÃ SỬA (quyết định D5):** tên người thao tác không được ghi.
 5 chỗ đọc `req.user.name` (trường không tồn tại) → nay dùng chung `userName()` ở `core/requestContext.js`.
