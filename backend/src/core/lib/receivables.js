@@ -152,7 +152,6 @@ async function customerDebts(conn, customerId = null) {
                FILTER (WHERE ${debtAgeSql('d')} > $2) AS overdue_debt,
              COUNT(*) FILTER (WHERE d.total_amount - d.paid_amount > ${EPS}) AS open_count,
              MAX(${debtAgeSql('d')}) FILTER (WHERE d.total_amount - d.paid_amount > ${EPS}) AS oldest_days,
-             COUNT(*) FILTER (WHERE d.total_amount - d.paid_amount > ${EPS} AND ${debtAgeSql('d')} > $2) AS overdue_count,
              -- TUỔI NỢ theo 4 khoảng, dùng chung cho mọi màn (Q11): ≤1 tháng · 1–2 tháng · 2–6 tháng · trên 6 tháng.
              -- 4 khoảng phủ kín mọi giá trị tuổi nên Σ 4 khoảng = debt, không hụt đồng nào.
              SUM(GREATEST(d.total_amount - d.paid_amount, 0)) FILTER (WHERE ${debtAgeSql('d')} <= 30) AS b_m1,
@@ -203,9 +202,6 @@ async function customerDebts(conn, customerId = null) {
            COALESCE(n.b_m2, 0)   + CASE WHEN o.due > ${EPS} AND o.age > 30 AND o.age <= 60 THEN o.due ELSE 0 END AS b_m2,
            COALESCE(n.b_m3_6, 0) + CASE WHEN o.due > ${EPS} AND o.age > 60 AND o.age <= 180 THEN o.due ELSE 0 END AS b_m3_6,
            COALESCE(n.b_gt6, 0)  + CASE WHEN o.due > ${EPS} AND o.age > 180 THEN o.due ELSE 0 END AS b_gt6,
-           -- Số KHOẢN nợ quá hạn: phiếu giao quá hạn + nợ đầu kỳ quá hạn tính là 1 khoản
-           -- (nó không phải phiếu giao) — cùng cách open_count ở trên đang làm.
-           (COALESCE(n.overdue_count, 0) + CASE WHEN o.due > ${EPS} AND o.age > $2 THEN 1 ELSE 0 END)::int AS overdue_count,
            n.last_delivery, GREATEST(r.last_pay, l.legacy_last_pay) AS last_pay
     FROM customers c
     LEFT JOIN notes n ON n.customer_id = c.id
@@ -242,7 +238,9 @@ async function receivableTotals(conn) {
     customer_count: rows.filter((r) => r.debt > EPS).length,
     // Tuổi nợ toàn công ty — Σ 4 khoảng LUÔN bằng debt (đã gồm nợ đầu kỳ).
     buckets: { m1: sum('b_m1'), m2: sum('b_m2'), m3_6: sum('b_m3_6'), gt6: sum('b_gt6') },
-    overdue_count: rows.reduce((n, r) => n + (Number(r.overdue_count) || 0), 0),
+    // Số KHÁCH đang có tiền quá hạn (chủ dự án chốt 2026-12-03 — đếm khách, không đếm phiếu),
+    // cho thống nhất với customer_count ở trên cũng đếm khách. Khách có 3 phiếu quá hạn vẫn là 1.
+    overdue_count: rows.filter((r) => r.overdue_debt > EPS).length,
   };
 }
 

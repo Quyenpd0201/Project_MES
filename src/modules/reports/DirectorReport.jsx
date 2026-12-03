@@ -316,7 +316,7 @@ function SalesView({ s, r, period }) {
     insights.push({
       tone: ovPct >= 30 ? "bad" : ovPct >= 10 ? "warn" : "good", icon: AlertTriangle,
       title: `${ovPct}% dư nợ đã quá hạn`,
-      text: `${short(r.overdue_amount)} · ${fmt(r.overdue_count)} phiếu giao quá ${r.overdue_days} ngày`,
+      text: `${short(r.overdue_amount)} · ${fmt(r.overdue_count)} khách quá ${r.overdue_days} ngày`,
     });
   }
   if (top5[0] && total > 0) {
@@ -520,7 +520,7 @@ function SalesView({ s, r, period }) {
               <div className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-rose-500">Quá hạn</div>
             </Donut>
             <div className="w-full flex-1 space-y-3">
-              {[["Quá hạn", r.overdue_amount, C.overdue, `${fmt(r.overdue_count)} phiếu giao`], ["Trong hạn", r.intime_amount, C.intime, `≤ ${r.overdue_days} ngày`]].map(([lb, v, col, sub]) => (
+              {[["Quá hạn", r.overdue_amount, C.overdue, `${fmt(r.overdue_count)} khách`], ["Trong hạn", r.intime_amount, C.intime, `≤ ${r.overdue_days} ngày`]].map(([lb, v, col, sub]) => (
                 <div key={lb} className="rounded-xl border border-slate-100 px-3.5 py-2.5">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500"><span className="h-2 w-2 rounded-full" style={{ background: col }} />{lb}</div>
                   <div className="mt-1 flex items-baseline justify-between gap-2">
