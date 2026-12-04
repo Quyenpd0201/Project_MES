@@ -584,7 +584,7 @@ exports.director = async (req, res) => {
     const debt = await receivableTotals(db);
     const badDays = debt.settings.bad_days;
 
-    const [salesQ, moneyQ, poQ, scrapQ, shortQ, lowQ, empRows, salesListQ, deliveriesListQ] = await Promise.all([
+    const [salesQ, moneyQ, poQ, scrapQ, shortQ, lowQ, empRows, salesListQ, deliveriesListQ, cutExQ] = await Promise.all([
       // Kh\u1ed1i 1: \u0111\u01a1n h\u00e0ng trong k\u1ef3 + gi\u00e1 tr\u1ecb + \u0111\u00e3 giao / ch\u01b0a giao (theo \u0111\u01a1n)
       db.query(`
         WITH ord AS (
@@ -692,6 +692,18 @@ exports.director = async (req, res) => {
         WHERE ${moneyNoteFilter('dn')} AND dn.delivery_date BETWEEN $1 AND $2
         ORDER BY dn.delivery_date DESC
       `, [f, t]),
+      // Q4 / S1-24 — Ngoại lệ CẮT THIẾU CUỘN trong kỳ. Mỗi dòng là một lần nhập bao bì nhiều hơn
+      // số cuộn thực có ở kho BTP: phần thiếu thành thành phẩm mà không có cuộn nào bị trừ, nên
+      // tồn kho và giá thành lệch đúng bằng số đó. Hiện ở đây để chủ dự án thấy ngay, không phải
+      // mở CSDL ra tra. 5 lần gần nhất + tổng trong kỳ.
+      db.query(`
+        SELECT e.created_at, e.shortage_qty, e.required_qty, e.available_qty, e.unit,
+               e.created_by_name, po.order_code, p.product_code AS roll_code, p.product_name AS roll_name
+        FROM production_cut_exceptions e
+        JOIN production_orders po ON po.id = e.production_order_id
+        LEFT JOIN products p ON p.id = e.roll_product_id
+        WHERE e.created_at::date BETWEEN $1 AND $2
+        ORDER BY e.created_at DESC`, [f, t]),
     ]);
 
     const s = salesQ.rows[0], m = moneyQ.rows[0];
@@ -778,6 +790,18 @@ exports.director = async (req, res) => {
           shortages: shortQ.rows.map((r) => ({ code: r.code, name: r.name, unit: r.unit, need: r1(r.need),
             on_hand: r1(r.on_hand), short: r1(r.short), po_count: r.po_count })),
           low_stock: low,
+          // Q4 — Cắt thiếu cuộn: số lần + tổng kg thiếu trong kỳ, kèm 5 lần gần nhất.
+          // count = 0 thì web không hiện gì (chuyện bình thường, không cần làm nhiễu báo cáo).
+          cut_shortage: {
+            count: cutExQ.rows.length,
+            total_shortage: r3(cutExQ.rows.reduce((n2, r) => n2 + Number(r.shortage_qty || 0), 0)),
+            recent: cutExQ.rows.slice(0, 5).map((r) => ({
+              at: r.created_at, order_code: r.order_code,
+              roll: r.roll_code ? `${r.roll_code} — ${r.roll_name}` : null,
+              required: r3(r.required_qty), available: r3(r.available_qty),
+              shortage: r3(r.shortage_qty), unit: r.unit, by: r.created_by_name,
+            })),
+          },
           // Trường cũ — giữ cho app mobile (MES_Mobile) đang đọc
           request_count: list.length, // nghĩa cũ: MỌI LSX tạo trong kỳ, GỒM cả lệnh hủy (web dùng orders.total)
           low_materials: low.map((x) => ({ name: x.name, on_hand: Math.round(x.on_hand), unit: x.unit || 'KG' })),

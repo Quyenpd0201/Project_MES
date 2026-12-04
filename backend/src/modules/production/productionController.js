@@ -18,6 +18,7 @@ const { isNewFlow, RUN_TASK_STATUSES, hasIssuedMaterials, assertCanRun, assertCa
 const FINAL_STAGE = require('../../core/lib/finalStage').finalStageSql('po.id'); // định nghĩa chung
 const { producedFromTasks } = require('../../core/lib/finalStage');
 const { syncOrderStatusFromProduction } = require('../../core/lib/orderStatus');
+const { currentUser, userName } = require('../../core/requestContext');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const { qtyError, roundQty } = require('../../core/lib/qty');
 const { clientMessage } = require('../../core/lib/validate'); // 500: câu chung, không lộ chi tiết CSDL
@@ -255,11 +256,25 @@ async function postTaskStock(client, po, task, finishLots = []) {
       ORDER BY (s.lot_code = $3) DESC, s.created_at ASC
       FOR UPDATE OF s`, [rollId, specKey, po.order_code])).rows;
     const total = lots.reduce((s, r) => s + Number(r.quantity), 0);
-    // TẠM BỎ CHẶN (chờ điều chỉnh logic): thiếu cuộn vẫn cho cắt — chỉ trừ phần cuộn đang có, vẫn nhập đủ bao bì.
-    // if (total < q - 1e-6) {
-    //   throw new Error(`Kho BTP chỉ còn ${total} kg cuộn [${specLabel(specs)}]. Không đủ để cắt ${q} kg.`);
-    // }
-    if (total < q - 1e-6) console.warn(`[Cắt] ${po.order_code}: BTP chỉ còn ${total} kg cuộn, cắt ${q} kg — đã bỏ qua chặn.`);
+    // Q4 / S1-24 — THIẾU CUỘN VẪN CHO CẮT, NHƯNG PHẢI GHI NGOẠI LỆ (chủ dự án chốt 2026-12-03).
+    //
+    // Vì sao cho phép: xưởng phải chạy được (sai số cân, cuộn nhập sau...). Nhưng hệ quả là phần
+    // thiếu được nhập thành bao bì mà KHÔNG có cuộn nào bị trừ — tồn kho và giá thành lệch đúng
+    // bằng số đó. Trước đây chỗ này chỉ `console.warn`, tức vết MẤT khi khởi động lại máy chủ và
+    // không ai tra được. Nay ghi thành dòng trong production_cut_exceptions.
+    //
+    // Ghi bằng CHÍNH `client` của lần nhập kho này (cùng transaction): nhập kho thành công thì
+    // chắc chắn có vết; nhập kho lỗi và rollback thì không để lại vết rác.
+    if (total < q - 1e-6) {
+      const u = currentUser();
+      await client.query(`
+        INSERT INTO production_cut_exceptions
+          (production_order_id, task_id, roll_product_id, output_product_id, spec_key, specs, unit,
+           required_qty, available_qty, shortage_qty, created_by, created_by_name)
+        VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12)`,
+      [po.id, task.id || null, rollId, cutOutput || null, specKey, JSON.stringify(specs || {}),
+        upUnit(po.unit) || null, q, total, q - total, u?.id || null, userName(u)]);
+    }
 
     const finishSet = new Set((finishLots || []).map(String));
     let need = q;

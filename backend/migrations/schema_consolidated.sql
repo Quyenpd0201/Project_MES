@@ -3067,3 +3067,35 @@ CREATE INDEX IF NOT EXISTS idx_socl_order ON public.sales_order_close_log (sales
 --   Gỡ (chạy tay): ALTER TABLE public.users DROP COLUMN IF EXISTS must_change_password;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT FALSE;
 -- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 44) NGOẠI LỆ CẮT THIẾU CUỘN (Q4 / S1-24 — chủ dự án chốt 2026-12-03: CHO PHÉP, GHI NGOẠI LỆ)
+--   Công đoạn Cắt trước đây bị "TẠM BỎ CHẶN": kho BTP chỉ có 300 kg cuộn mà nhập 500 kg bao bì thì
+--   hệ thống vẫn nhập đủ 500 kg và chỉ trừ 300 kg — 200 kg thành phẩm sinh ra từ không khí, tồn kho
+--   và giá thành đều lệch. Vết duy nhất là console.warn, MẤT khi khởi động lại máy chủ.
+--   Chốt: vẫn cho cắt (xưởng phải chạy được: sai số cân, cuộn nhập sau...), nhưng mỗi lần phải để
+--   lại vết tra được: cần bao nhiêu / có bao nhiêu / thiếu bao nhiêu, lệnh nào, ai làm, lúc nào.
+--   Ghi trong CÙNG transaction với lần nhập kho → nhập kho rollback thì không để lại vết rác.
+--   Gỡ (chạy tay): DROP TABLE public.production_cut_exceptions;
+CREATE TABLE IF NOT EXISTS public.production_cut_exceptions (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id) ON DELETE CASCADE,
+  task_id             uuid REFERENCES public.production_tasks(id) ON DELETE SET NULL,
+  roll_product_id     uuid NOT NULL REFERENCES public.products(id),   -- cuộn đáng ra phải trừ
+  output_product_id   uuid REFERENCES public.products(id),            -- bao bì nhập ra
+  spec_key            varchar(200),                                   -- thông số đang cắt (khớp 100%)
+  specs               jsonb NOT NULL DEFAULT '{}'::jsonb,
+  unit                varchar(30),
+  required_qty        numeric(14,2) NOT NULL CHECK (required_qty  >= 0), -- cần để cắt
+  available_qty       numeric(14,2) NOT NULL CHECK (available_qty >= 0), -- cuộn thực có ở BTP
+  shortage_qty        numeric(14,2) NOT NULL CHECK (shortage_qty  >  0), -- cần − có (chỉ ghi khi > 0)
+  created_by          uuid,
+  created_by_name     varchar(150),
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pce_order ON public.production_cut_exceptions (production_order_id);
+CREATE INDEX IF NOT EXISTS idx_pce_date  ON public.production_cut_exceptions (created_at DESC);
+--   Đơn vị viết hoa như mọi bảng khác (mục 33).
+DROP TRIGGER IF EXISTS unit_upper ON public.production_cut_exceptions;
+CREATE TRIGGER unit_upper BEFORE INSERT OR UPDATE OF unit ON public.production_cut_exceptions
+  FOR EACH ROW EXECUTE FUNCTION public.trg_unit_upper();
+-- ---------------------------------------------------------------------

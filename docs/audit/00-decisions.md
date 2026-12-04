@@ -47,8 +47,21 @@
 - **Đã kiểm chứng:** 6 test mới trong `tests/receivables.totals.api.test.js` (đỏ trước, xanh sau), trong đó có test khoá "Σ 4 khoảng tuổi nợ = Tổng công nợ". Hai test cũ khoá hiện trạng sai đã bỏ đúng theo chỉ dẫn ghi trong chính chúng. `npm test` = **341/341** đạt. Kiểm ngược 2 chiều: bỏ phần nợ đầu kỳ khỏi tuổi nợ → 3 test đỏ; để "Tổng công nợ" lệch 1 đồng khỏi nguồn chung → 3 test đỏ.
 - **Lưu ý:** thay đổi này đụng hàm tiền dùng chung mà **chốt chặn hạn mức nợ khi giao hàng** (`debtBlockMessage`) cũng gọi. Chỉ **THÊM** cột tuổi nợ, không sửa `debt`/`overdue_debt`/`credit` — các số cũ giữ nguyên từng đồng (cả bộ test là lưới chặn).
 
+### D7 — Q4: công đoạn Cắt khi THIẾU cuộn — cho phép làm, nhưng ghi ngoại lệ
+- **Ngày:** 2026-12-03 (làm xong 2026-12-04)
+- **Chốt:** **Cho phép cắt** (xưởng phải chạy được: sai số cân, cuộn nhập sau...), nhưng **mỗi lần phải để lại vết tra được**.
+- **Hiện trạng đã sửa:** `productionController.js` nhánh `task.stage === 'Cắt'` bị "TẠM BỎ CHẶN" từ trước: kho BTP chỉ có 300 kg cuộn mà nhập 500 kg bao bì thì hệ thống **vẫn nhập đủ 500 kg** và chỉ trừ 300 kg — **200 kg thành phẩm sinh ra từ không khí**, tồn kho và giá thành đều lệch. Vết duy nhất là `console.warn`, **mất khi khởi động lại máy chủ**.
+- **Đã làm:** bảng mới `production_cut_exceptions` (migration mục 44) ghi mỗi lần cắt thiếu: lệnh nào, dòng công đoạn nào, cuộn gì, thông số gì, **cần / có / thiếu** bao nhiêu, ai làm, lúc nào. Ghi bằng **chính `client` của lần nhập kho** (cùng transaction) → nhập kho lỗi và rollback thì không để lại vết rác. **Hành vi nghiệp vụ không đổi một dòng nào.**
+- **Ba điểm phải tự quyết** (đã hỏi, chủ dự án không chọn thêm nên lấy mặc định đã đề xuất trong plan):
+  1. **Không bắt nhập lý do** — không làm chậm công nhân, không phải sửa màn Cắt trên web. Muốn thêm sau thì chỉ cần thêm cột, không đụng luồng.
+  2. **Hiện ở Báo cáo giám đốc** (ngoài việc lưu CSDL): thẻ "Cắt thiếu cuộn" trong tab Sản xuất — số lần, tổng kg thiếu, 5 lần gần nhất. **Không có lần nào trong kỳ thì không hiện gì** để báo cáo không bị làm nhiễu.
+  3. **Không thêm quyền mới** — ai nhập được sản lượng thì cắt được; hệ thống chỉ ghi vết.
+- **Đã kiểm chứng:** 7 test mới trong `backend/tests/cut.shortage.api.test.js`, trong đó có test khoá "nhập kho lỗi thì không để lại vết rác" (cùng transaction) và test khoá ghi đủ TÊN người thao tác (lưới chặn lỗi D5). `npm test` = **350/350** đạt, chạy 2 lượt. Kiểm ngược: bỏ đoạn ghi ngoại lệ → **5 test đỏ**, phục hồi → xanh lại.
+- **Lỗi bắt được nhờ test báo cáo:** câu truy vấn mới ban đầu bị đặt **giữa** mảng `Promise.all` của `reportController.js` trong khi biến nhận nó (`cutExQ`) là biến **cuối** — mọi biến sau đó lệch một bậc, số đếm vẫn đúng nên trông như chạy được, nhưng mọi cột trả về `null`. Đã chuyển câu truy vấn về cuối mảng.
+- **Xem lại khi:** muốn chặn hẳn (có cấu hình `app_settings`), hoặc muốn bắt nhập lý do, hoặc muốn một màn riêng xem chung các loại ngoại lệ (cùng `production_material_losses`).
+
 ## Chưa chốt
 
-Q1–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 đã chốt — xem D6). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
+Q1–Q3, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 đã chốt — xem D6; Q4 đã chốt — xem D7). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
 
-Nhắc lại ngắn: Q1 phạm vi dữ liệu theo nhà máy · Q2 tách quyền xem/sửa tiền · Q3 nhật ký đóng/hủy đóng lệnh · Q4 chặn tạm công đoạn Cắt · Q5 nhánh `mobile-hr` · Q6 QC và OEE · Q7 phiếu giao/công nợ thuộc MES hay ERP · Q8 role xem báo cáo · Q9 trạng thái "Đang vận chuyển" · Q10 mỗi khách một DB hay dùng chung.
+Nhắc lại ngắn: Q1 phạm vi dữ liệu theo nhà máy · Q2 tách quyền xem/sửa tiền · Q3 nhật ký đóng/hủy đóng lệnh · ~~Q4 chặn tạm công đoạn Cắt~~ (đã chốt, D7) · Q5 nhánh `mobile-hr` · Q6 QC và OEE · Q7 phiếu giao/công nợ thuộc MES hay ERP · Q8 role xem báo cáo · Q9 trạng thái "Đang vận chuyển" · Q10 mỗi khách một DB hay dùng chung.
