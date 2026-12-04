@@ -22,7 +22,7 @@ const { stockErrorResponse } = require('../../core/lib/stock');
 const { orderSources, remaining, postReturn, syncPendingSlip } = require('../../core/lib/materialReturns');
 const {
   assertCloseWindow, closeWindowOpen, closeWindowErrorResponse,
-  currentPeriodMonth, ensurePeriod, upsertReview, deleteReviewCurrentMonth,
+  currentPeriodMonth, ensurePeriod, upsertReview, deleteReviewCurrentMonth, logClosing,
 } = require('../../core/lib/monthClose');
 const {
   EPS, RUN_TASK_STATUSES, computeConsumption, getIssuedState, producedQtyLastStage, canComplete,
@@ -508,9 +508,16 @@ exports.close = async (req, res) => {
     await production._recomputeOrder(client, poId);
     // Tự ghi kết quả duyệt "Đóng" + lý do vào đợt tháng hiện tại (người dùng không nhập hai lần — R3)
     const period = await ensurePeriod(client, req.user);
-    await upsertReview(client, {
+    const review = await upsertReview(client, {
       periodId: period.id, productionOrderId: poId, decision: 'dong',
       reason: closeNote || reasonLabel(closeReason), snapshot: await orderSnapshot(client, poId), user: req.user,
+    });
+    // Q3 / S1-22 — NHẬT KÝ: ghi lần đóng này. Cùng transaction nên không bao giờ lệch với việc đóng.
+    const statusAfter = (await client.query(`SELECT status FROM production_orders WHERE id = $1`, [poId])).rows[0]?.status || null;
+    await logClosing(client, {
+      productionOrderId: poId, orderCode: po.order_code, action: 'dong',
+      closeReason, closeNote, statusBefore: po.status, statusAfter,
+      affectedMonth: currentPeriodMonth().slice(0, 7), reviewSnapshot: review || {}, user: req.user,
     });
     await client.query('COMMIT');
     res.json({
@@ -526,6 +533,31 @@ exports.close = async (req, res) => {
     if (stockErrorResponse(res, err)) return;
     res.status(400).json({ message: clientMessage(err, 'Lỗi khi đóng lệnh') });
   } finally { client.release(); }
+};
+
+/**
+ * GET /api/production-orders/:id/closing-log — Q3 / S1-22.
+ * Nhật ký đóng / hủy đóng của một lệnh, MỚI NHẤT TRƯỚC. Chỉ đọc; không có đường sửa hay xoá.
+ * Cùng cổng quyền close_period với mọi API chốt lệnh, KHÔNG chặn theo khoảng ngày (xem lịch sử
+ * thì lúc nào cũng xem được, như "Hủy hoàn thành").
+ */
+exports.closingLog = async (req, res) => {
+  if (denyNoPerm(req, res)) return;
+  const poId = req.params.id;
+  if (!UUID_RE.test(String(poId || ''))) return res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' });
+  try {
+    const { rows } = await db.query(`
+      SELECT id, action, order_code, close_reason, close_note, status_before, status_after,
+             closed_at_before, closed_by_name_before, affected_month, review_snapshot,
+             created_by_name, created_at
+        FROM production_closing_logs
+       WHERE production_order_id = $1
+       ORDER BY created_at DESC, id DESC`, [poId]);
+    res.json({ data: rows.map((r) => ({ ...r, reason_label: r.close_reason ? reasonLabel(r.close_reason) : null })) });
+  } catch (err) {
+    console.error('[closingLog]', err);
+    res.status(500).json({ message: 'Lỗi khi đọc nhật ký đóng lệnh' });
+  }
 };
 
 const REASON_LABELS = { du_dung_sai: 'Dư dung sai', khach_khong_lay: 'Khách không lấy', khac: 'Khác' };
@@ -545,7 +577,7 @@ exports.reopen = async (req, res) => {
     const bail = async (code, body) => { await client.query('ROLLBACK'); return res.status(code).json(body); };
     await client.query(`SELECT 1 FROM outbound_slips WHERE prod_order_id = $1 ORDER BY id FOR UPDATE`, [poId]);
     const po = (await client.query(
-      `SELECT id, order_code, status, close_reason, closed_at, sales_order_id
+      `SELECT id, order_code, status, close_reason, close_note, closed_by_name, closed_at, sales_order_id
          FROM production_orders WHERE id = $1 AND is_deleted = FALSE FOR UPDATE`, [poId])).rows[0];
     if (!po) return bail(404, { message: 'Không tìm thấy lệnh sản xuất' });
     if (po.close_reason == null) {
@@ -564,8 +596,21 @@ exports.reopen = async (req, res) => {
     // Giữ nguyên sản lượng đã làm (không chạm production_tasks). close_reason đã NULL nên guard mở ra:
     // lệnh đủ SL + hết NVL sẽ TỰ "Hoàn thành" lại — hành vi đã chốt ở R5.
     await production._recomputeOrder(client, poId, { reopen: true });
-    const removed = await deleteReviewCurrentMonth(client, poId);
+    const del = await deleteReviewCurrentMonth(client, poId);
+    const removed = del.count;
     const after = (await client.query(`SELECT status FROM production_orders WHERE id = $1`, [poId])).rows[0]?.status;
+    // Q3 / S1-22 — NHẬT KÝ: 5 cột cờ vừa về NULL và dòng duyệt vừa bị xoá, nên đây là chỗ DUY NHẤT
+    // còn giữ được "ai đã đóng, lúc nào, lý do gì". `del.rows[0]` là bản lưu dòng duyệt trước khi mất.
+    await logClosing(client, {
+      productionOrderId: poId, orderCode: po.order_code, action: 'huy_dong',
+      closeReason: po.close_reason, closeNote: po.close_note || null,
+      statusBefore: po.status, statusAfter: after || null,
+      closedAtBefore: closedAt || null, closedByNameBefore: po.closed_by_name || null,
+      // Tháng bị ảnh hưởng = tháng của lần ĐÓNG bị hủy (đó là tháng có số báo cáo bị đổi),
+      // đúng cái mà cảnh báo other_month đang nói với người dùng.
+      affectedMonth: closedAt ? monthOfVn(closedAt) : currentPeriodMonth().slice(0, 7),
+      reviewSnapshot: del.rows[0] || {}, user: req.user,
+    });
     await client.query('COMMIT');
 
     const curMonth = currentPeriodMonth().slice(0, 7);

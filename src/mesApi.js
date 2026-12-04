@@ -150,6 +150,8 @@ export const production = {
   closePreview: (id) => http(`/production-orders/${id}/close-preview`),
   close: (id, data) => http(`/production-orders/${id}/close`, body("POST", data)),
   reopen: (id) => http(`/production-orders/${id}/reopen`, body("POST", {})),
+  // Q3 / S1-22 — nhật ký đóng / hủy đóng của một lệnh. Chỉ đọc; không có đường sửa hay xoá.
+  closingLog: (id) => http(`/production-orders/${id}/closing-log`),
 };
 
 export const planning = {

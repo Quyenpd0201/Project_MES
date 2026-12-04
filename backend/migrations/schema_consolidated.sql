@@ -3099,3 +3099,38 @@ DROP TRIGGER IF EXISTS unit_upper ON public.production_cut_exceptions;
 CREATE TRIGGER unit_upper BEFORE INSERT OR UPDATE OF unit ON public.production_cut_exceptions
   FOR EACH ROW EXECUTE FUNCTION public.trg_unit_upper();
 -- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 45) NHẬT KÝ ĐÓNG / HỦY ĐÓNG LỆNH SẢN XUẤT (Q3 / S1-22 — chủ dự án duyệt 2026-12-04)
+--   Trước đây: đóng lệnh ghi 5 cột cờ trên production_orders + 1 dòng production_closing_reviews;
+--   HỦY đóng đưa cả 5 cột về NULL và DELETE dòng duyệt → lệnh bị đóng rồi hủy KHÔNG còn dấu vết
+--   nào: không biết ai đóng, lúc nào, lý do gì, ai hủy. Mà hủy đóng làm ĐỔI SỐ báo cáo sản lượng
+--   của tháng đã chốt (chính API đang trả cảnh báo other_month về việc này).
+--   Bảng này CHỈ GHI THÊM: không UPDATE, không DELETE. Mỗi lần đóng/hủy đóng = 1 dòng, ghi trong
+--   CÙNG transaction với việc đóng/hủy → việc thành công thì chắc chắn có vết, rollback thì không
+--   để lại vết rác.
+--   review_snapshot: bản lưu ĐẦY ĐỦ dòng production_closing_reviews ngay TRƯỚC khi nó bị xóa.
+--   Lý do giữ DELETE ở bảng duyệt: 5 câu truy vấn màn chốt tháng LEFT JOIN bảng đó để biết
+--   "lệnh này đã quyết gì"; giữ lại dòng đã hủy sẽ hiện lệnh đã hủy đóng như vẫn còn quyết định
+--   "đóng". Bảng duyệt = trạng thái hiện tại, bảng này = lịch sử. Mỗi bảng một việc (xem D8).
+--   Gỡ (chạy tay): DROP TABLE public.production_closing_logs;
+CREATE TABLE IF NOT EXISTS public.production_closing_logs (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id) ON DELETE CASCADE,
+  order_code          varchar(50),                                    -- chép lại để đọc được cả khi lệnh bị xóa mềm
+  action              varchar(20) NOT NULL
+                        CHECK (action IN ('dong', 'huy_dong')),
+  close_reason        varchar(30),                                    -- lý do đóng (dòng huy_dong: lý do của lần đóng bị hủy)
+  close_note          text,
+  status_before       varchar(30),
+  status_after        varchar(30),
+  closed_at_before    timestamptz,                                    -- dòng huy_dong: lệnh đã đóng lúc nào
+  closed_by_name_before varchar(150),                                 -- dòng huy_dong: AI đã đóng (5 cột cờ sắp NULL)
+  affected_month      varchar(7),                                     -- tháng báo cáo bị ảnh hưởng, YYYY-MM
+  review_snapshot     jsonb NOT NULL DEFAULT '{}'::jsonb, -- bản lưu dòng duyệt trước khi xóa
+  created_by          uuid,
+  created_by_name     varchar(150),
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pcl_order ON public.production_closing_logs (production_order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pcl_date  ON public.production_closing_logs (created_at DESC);
+-- ---------------------------------------------------------------------

@@ -115,7 +115,7 @@ Phiếu giao, phiếu thu và công nợ (File 04) là nghiệp vụ ERP. Đề 
 | `core/lib/orderStatus.js`, `monthClose.js`, `periodOutput.js`, `lsxProgress.js`, `materialReturns.js` | `modules/production/` | |
 | `modules/production/productionController.js` | `modules/production/*Service.js` + hook | §6 |
 | `modules/production/materialGate.js` | `modules/production/materialService.js` | Ngưỡng đã ở config |
-| `modules/production/closingController.js` | `modules/production/closing/` | Thêm log hủy đóng (chờ Q3) |
+| `modules/production/closingController.js` | `modules/production/closing/` | Đã thêm nhật ký đóng/hủy đóng (D8, 2026-12-04) |
 | `modules/production/scrapController.js` (phế theo công nhân + ngày) | `extensions/film-bag/scrap/` | Lõi giữ phế theo công đoạn |
 | `modules/recycling/` | `extensions/plastic-recycling/` | |
 | `modules/sales/deliveryController.js`, `paymentReceiptController.js` | `modules/sales/` (module bật/tắt) | Chờ Q7 |
@@ -137,7 +137,7 @@ Phiếu giao, phiếu thu và công nợ (File 04) là nghiệp vụ ERP. Đề 
 | Trạng thái chuỗi tiếng Việt | Mã trạng thái + bảng nhãn |
 | 14 nhóm index trùng (File 08) | Mỗi nhóm giữ 1 |
 | Không có `audit_log` chung | Bảng `audit_log(actor, action, entity, entity_id, before, after, at)` |
-| `production_closing_reviews` bị DELETE khi hủy đóng | Giữ bản ghi, thêm trạng thái "đã hủy" (chờ Q3) |
+| `production_closing_reviews` bị DELETE khi hủy đóng | Vẫn DELETE, nhưng chụp cả dòng vào `production_closing_logs` trước khi xóa (D8 — bảng duyệt là trạng thái hiện tại, nhật ký là lịch sử) |
 
 ## 8. Câu hỏi mở (cần chủ dự án chốt, ghi vào `docs/audit/00-decisions.md`)
 
@@ -145,8 +145,8 @@ Phiếu giao, phiếu thu và công nợ (File 04) là nghiệp vụ ERP. Đề 
 |---|---|---|
 | Q1 | Có chặn dữ liệu thật theo nhà máy/kho không? Chặn mặc định (deny) khi chưa cấu hình? | `dataScope`, mọi route đọc |
 | Q2 | Tách quyền "xem tiền" khỏi "sửa tiền"? | `money.js`, role |
-| Q3 | Thêm nhật ký đóng/hủy đóng LSX, và giữ bản ghi duyệt khi hủy đóng? | `closingController`, DB |
-| Q4 | Bỏ hay giữ chặn tạm ở công đoạn Cắt (`productionController.js:257`)? | Kho TP, truy xuất |
+| ~~Q3~~ | ~~Thêm nhật ký đóng/hủy đóng LSX, và giữ bản ghi duyệt khi hủy đóng?~~ **Đã chốt 2026-12-04 — xem D8** | `closingController`, DB |
+| ~~Q4~~ | ~~Bỏ hay giữ chặn tạm ở công đoạn Cắt?~~ **Đã chốt 2026-12-03 — xem D7** | Kho TP, truy xuất |
 | Q5 | Nhánh `mobile-hr` (chấm công, kiosk): gộp vào lõi, thành extension, hay tạm hoãn? | Mobile, test HR |
 | Q6 | QC và OEE: có làm không, phạm vi tối thiểu là gì? | Module mới |
 | Q7 | Phiếu giao, công nợ, phiếu thu: giữ trong MES hay đẩy sang ERP khi khách có ERP? | Module sales, tích hợp |
