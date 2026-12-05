@@ -4,6 +4,8 @@ const { buildSpecKey, legacyAttrs, specsFromBody, cleanSpecs, specValuesLabel } 
 const { upUnit } = require('../../core/lib/units');
 const { guardDelete } = require('../../core/lib/deleteGuard');
 const { getDataScope } = require('../../core/dataScope');
+// S1-21: chốt chặn phạm vi dữ liệu cho các đường đọc theo một lệnh — MỘT định nghĩa (luật 10).
+const { denyOutOfScope, poScopeCond } = require('../../core/lib/scopeGuard');
 const { applyStock, stockErrorResponse, whOutboundOkSql, whInboundOkSql } = require('../../core/lib/stock');
 const { nextSlipCode } = require('../../core/lib/codes');
 const rollsLib = require('../../core/lib/rolls');
@@ -465,6 +467,7 @@ exports.list = async (req, res) => {
 
 exports.getById = async (req, res) => {
   if (notUuid(res, req.params.id)) return;
+  if (await denyOutOfScope(req, res, req.params.id)) return;   // S1-21
   try {
     const { rows } = await db.query(`${SELECT_JOIN} WHERE po.id = $1 AND po.is_deleted = FALSE`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' });
@@ -846,7 +849,10 @@ exports.gantt = async (req, res) => {
     const where = ['t.planned_date IS NOT NULL'];
     const params = []; let i = 1;
     if (to) { where.push(`t.planned_date <= $${i++}`); params.push(to); }
-    if (from) { where.push(`COALESCE(t.planned_end_date, t.planned_date) >= $${i++}`); params.push(from); }
+    if (from) { where.push(`COALESCE(t.planned_end_date, t.planned_date) >= ${i++}`); params.push(from); }
+    // S1-21: lọc phạm vi NGAY TRONG truy vấn (danh sách, không có :id nào để kiểm). Gọi SAU khi
+    // mọi tham số bộ lọc đã push để $n không lệch.
+    const ganttScope = poScopeCond(req, params);
     const { rows } = await db.query(`
       SELECT t.id, t.task_code, t.stage, t.quantity, t.status, t.shift, t.assigned_team,
              t.planned_date AS start_date, COALESCE(t.planned_end_date, t.planned_date) AS end_date,
@@ -856,7 +862,7 @@ exports.gantt = async (req, res) => {
       LEFT JOIN machines m ON m.id = t.machine_id
       JOIN production_orders po ON po.id = t.production_order_id
       JOIN products p ON p.id = po.product_id
-      WHERE ${where.join(' AND ')}
+      WHERE ${where.join(' AND ')} AND (${ganttScope})
       ORDER BY m.factory NULLS LAST, m.name NULLS LAST, t.planned_date`, params);
     res.json({ data: rows });
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy dữ liệu Gantt' }); }
@@ -864,6 +870,8 @@ exports.gantt = async (req, res) => {
 
 // GET /api/production-orders/:id/tasks
 exports.getTasks = async (req, res) => {
+  if (notUuid(res, req.params.id)) return;
+  if (await denyOutOfScope(req, res, req.params.id)) return;   // S1-21
   try {
     const { rows } = await db.query(`
       SELECT t.*, m.name AS machine_name, m.factory AS machine_factory
@@ -883,6 +891,8 @@ exports.executionTasks = async (req, res) => {
     if (worker) { where.push(`t.assigned_worker = $${i++}`); params.push(worker); }
     if (status) { where.push(`t.status = $${i++}`); params.push(status); }
     if (q)      { where.push(`(po.order_code ILIKE $${i} OR p.product_name ILIKE $${i} OR p.product_code ILIKE $${i})`); params.push(`%${q}%`); i++; }
+    // S1-21: lọc phạm vi nhà máy. Gọi SAU khi mọi bộ lọc đã push để $n không lệch.
+    where.push(`(${poScopeCond(req, params)})`);
     const { rows } = await db.query(`
       SELECT t.id, t.task_code, t.stage, t.quantity, t.actual_qty, t.scrap_qty, t.status, t.shift,
              t.planned_date, t.planned_end_date, t.assigned_team, t.assigned_worker,
@@ -910,6 +920,8 @@ exports.executionTasks = async (req, res) => {
 // GET /api/production/task-by-code/:code — tra lô theo mã (cho quét QR)
 exports.getTaskByCode = async (req, res) => {
   try {
+    const codeParams = [req.params.code];
+    const codeScope = poScopeCond(req, codeParams);   // S1-21
     const { rows } = await db.query(`
       SELECT t.*, m.name AS machine_name,
              po.order_code, po.quantity AS order_quantity, po.attr_color, po.attr_size, po.attr_thickness, po.unit,
@@ -920,7 +932,8 @@ exports.getTaskByCode = async (req, res) => {
       LEFT JOIN machines m ON m.id = t.machine_id
       LEFT JOIN customers c ON c.id = po.customer_id
       LEFT JOIN sales_orders so ON so.id = po.sales_order_id
-      WHERE t.task_code = $1 LIMIT 1`, [req.params.code]);
+      WHERE t.task_code = $1 AND (${codeScope}) LIMIT 1`, codeParams);
+    // Lô của lệnh NGOÀI phạm vi trả CÙNG câu với lô không tồn tại — không tiết lộ lô đó có thật.
     if (!rows.length) return res.status(404).json({ message: 'Không tìm thấy lô: ' + req.params.code });
     res.json(rows[0]);
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi tra lô' }); }
@@ -928,6 +941,8 @@ exports.getTaskByCode = async (req, res) => {
 
 // GET /api/production-orders/:id/materials — NVL gợi ý từ BOM (theo SL lệnh) + đã ghi nhận
 exports.getMaterials = async (req, res) => {
+  if (notUuid(res, req.params.id)) return;
+  if (await denyOutOfScope(req, res, req.params.id)) return;   // S1-21
   try {
     const poId = req.params.id;
     const po = (await db.query(
@@ -998,6 +1013,8 @@ exports.saveMaterials = async (req, res) => {
 // ── NVL CẦN CUNG CẤP (kế hoạch cấp NVL cho lệnh) + Yêu cầu NVL (xuất kho) ──────
 // GET /api/production-orders/:id/planned-materials — danh sách NVL cần cung cấp + tồn kho hiện tại
 exports.getPlannedMaterials = async (req, res) => {
+  if (notUuid(res, req.params.id)) return;
+  if (await denyOutOfScope(req, res, req.params.id)) return;   // S1-21
   try {
     const poId = req.params.id;
     const po = (await db.query(`SELECT materials_issued FROM production_orders WHERE id = $1`, [poId])).rows[0];
@@ -1204,6 +1221,7 @@ exports.requestMaterials = async (req, res) => {
 // GET /api/production-orders/:id/material-returns — phần NVL đã xuất còn trả được + các phiếu trả đã lập
 exports.materialReturns = async (req, res) => {
   if (notUuid(res, req.params.id)) return;
+  if (await denyOutOfScope(req, res, req.params.id)) return;   // S1-21
   try {
     const lines = await orderSources(db, req.params.id);
     const returns = (await db.query(
@@ -1527,6 +1545,8 @@ exports.saveTasks = async (req, res) => {
 // GET /api/production-orders/:id/roll-availability — tồn cuộn khả dụng ở BTP khớp thông số lệnh
 // (ưu tiên lô của chính lệnh, rồi FIFO) — cho màn Cắt.
 exports.rollAvailability = async (req, res) => {
+  if (notUuid(res, req.params.id)) return;
+  if (await denyOutOfScope(req, res, req.params.id)) return;   // S1-21
   try {
     const po = (await db.query(
       `SELECT po.id, po.order_code, po.product_id, po.specs, p.product_type FROM production_orders po

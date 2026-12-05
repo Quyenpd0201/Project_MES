@@ -44,6 +44,15 @@ exports.getDataScope = (req, moduleKey, action = 'view', config = {}) => {
     return `${col} = $${params.length}`;
   };
 
+  /**
+   * S1-21 (chủ dự án chốt 2026-12-05): phạm vi theo NHÀ MÁY còn cho qua cả bản ghi CHƯA GÁN nhà
+   * máy — để lệnh mới tạo không "mất tích" khỏi mọi màn, xưởng vẫn thấy để làm.
+   * NULLIF(col, '') vì dữ liệu cũ có thể lưu chuỗi RỖNG thay vì NULL — rỗng cũng là chưa gán.
+   * Rủi ro chủ dự án đã biết: lệnh để trống nhà máy thành kẽ hở ai có phạm vi cũng xem được.
+   * CHỈ áp cho nhà máy. Phạm vi theo KHO giữ nguyên `= $n` vì chưa được chốt (xem ghi chú dưới).
+   */
+  const bindOrUnset = (col, val) => `(${bind(col, val)} OR NULLIF(${col}, '') IS NULL)`;
+
   if (!req.user) return '1=0';
   if (req.user.is_admin) return '1=1';
 
@@ -65,12 +74,15 @@ exports.getDataScope = (req, moduleKey, action = 'view', config = {}) => {
     if (scope === 'FACTORY') {
       const val = pval.scopeValue;
       if (!val) return '1=1';           // Q1: chưa cấu hình thì CHO QUA
-      return bind(factoryCol, val);
+      return bindOrUnset(factoryCol, val);   // S1-21: lệnh CHƯA GÁN nhà máy cũng thấy
     }
 
     if (scope === 'WAREHOUSE') {
       const val = pval.scopeValue;
       if (!val) return '1=1';           // Q1: chưa cấu hình thì CHO QUA
+      // CHƯA CHỐT: dòng tồn chưa có vị trí (location_id NULL → w.name NULL) hiện đang BỊ ẨN khỏi
+      // người có phạm vi kho. Câu hỏi song song với S1-21 nhưng cho KHO, chủ dự án chưa trả lời
+      // nên GIỮ NGUYÊN hành vi, không tự quyết (luật 11). Muốn cho thấy thì đổi sang bindOrUnset.
       return bind(warehouseCol, val);
     }
 

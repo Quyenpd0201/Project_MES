@@ -110,6 +110,19 @@
 - **VIỆC CỦA CHỦ DỰ ÁN sau khi triển khai:** siết quyền thì tài khoản **đang** xem báo cáo mà vai trò **chưa** được cấp `reports.view` / `rep_employee.view` sẽ **bị 403**. Vào **Phân quyền** cấp quyền cho các vai trò quản lý. Tôi **không** tự cấp quyền cho vai trò nào — đó là dữ liệu thật và là quyết định của chủ dự án.
 - **Xem lại khi:** muốn tách `export` khỏi `view` (xuất Excel báo cáo), hoặc muốn module quyền riêng cho báo cáo máy.
 
+### D12 — S1-21: áp phạm vi dữ liệu cho các đường đọc còn thiếu
+- **Ngày:** 2026-12-05. Tiếp D10 (Q1). Plan: `docs/ai/plans/2026-12-05-q1-pham-vi-du-lieu.md` giai đoạn 2.
+- **Chủ dự án chốt thêm:** **lệnh CHƯA GÁN nhà máy thì VẪN THẤY** — để lệnh mới tạo không "mất tích" khỏi mọi màn, xưởng vẫn thấy để làm. Rủi ro đã biết: lệnh để trống nhà máy thành kẽ hở ai có phạm vi cũng xem được.
+- **LỖI ĐANG CHẠY mà quyết định này làm lộ ra:** `getDataScope` trả `cột = $n` trần, nên **danh sách lệnh và danh sách chốt đang ẨN lệnh chưa gán nhà máy** khỏi người có phạm vi — tức xưởng không thấy lệnh mới tạo. Đã sửa: điều kiện thành `(cột = $n OR NULLIF(cột, '') IS NULL)`; dùng `NULLIF` vì dữ liệu cũ có thể lưu **chuỗi rỗng** thay vì NULL, rỗng cũng là chưa gán.
+- **Audit 06 B1 đã siết:** phạm vi trước đây chỉ áp ở 6 chỗ; **mọi đường đọc theo `:id` không áp** → ai biết id là xem được chi tiết lệnh, phân công, NVL, NVL kế hoạch, phiếu trả NVL, cuộn của nhà máy khác. Nay áp đủ qua **một** hàm dùng chung `core/lib/scopeGuard.js` (luật 10), không rải `if` ở từng controller.
+- **Trả 404, KHÔNG phải 403:** nghiệm thu roadmap S1-21 ghi vậy, và 403 tự nó đã rò rỉ ("lệnh này CÓ thật, chỉ là anh không được xem"). Câu thông báo **giống hệt** câu khi lệnh không tồn tại — có test khóa riêng điều này.
+- **Đã áp cho:** 6 đường đọc theo `:id` · **Gantt** và **màn Thực thi** (lọc ngay trong truy vấn, không có `:id` nào để kiểm) · **tra lô theo mã** (`task-by-code` — lô của lệnh ngoài phạm vi trả cùng câu với lô không tồn tại) · **2 đường phế** có nối tới lệnh (`daily-wos`, `daily-details`). Lịch sử kho đã có phạm vi từ trước (K-08).
+- **KHÔNG áp được cho các đường phế còn lại** (`records`, `all-records`, `statistics`, `summary`, `workers`): phế ghi theo **NGÀY + NHÂN VIÊN**, không gắn lệnh cũng không gắn nhà máy (thiết kế §9) → **không có cột nào để lọc**. Đây là giới hạn thiết kế, không phải việc bỏ sót. Muốn lọc thì phải gắn phế với nhà máy/đơn vị trước — **chưa hỏi chủ dự án, không tự quyết.**
+- **CHƯA CHỐT — phạm vi theo KHO:** dòng tồn chưa có vị trí (`location_id` NULL → `w.name` NULL) hiện **đang BỊ ẨN** khỏi người có phạm vi kho. Câu hỏi song song với lệnh chưa gán nhà máy nhưng cho **kho**; chủ dự án chưa trả lời nên **giữ nguyên hành vi**, không tự quyết (luật 11). Đã ghi chú ngay trong `dataScope.js` và có test khóa để ai đổi thì phải cố ý.
+- **Đã kiểm chứng:** 13 test mới/đổi trong `datascope.test.js`. Test cũ *"HIỆN TRẠNG (B1): chi tiết lệnh KHÔNG áp phạm vi"* đã **đảo kỳ vọng** sang 404, ghi rõ lý do trong chính file để không ai khôi phục. `npm test` **404/404**. Kiểm ngược: bỏ chốt chặn + mở điều kiện danh sách → **7 test đỏ**, phục hồi → xanh.
+- **BÀI HỌC — "lưới rỗng", gặp hai lần trong cùng đợt:** test Gantt và màn Thực thi viết ra ban đầu **xanh ngay** mà không cần sửa code — vì hai lệnh dùng trong test **chưa có công đoạn nào**, nên danh sách rỗng và *"không lọt lệnh nhà máy khác"* thỏa một cách vô nghĩa. Lần trước (S1-20) cũng y vậy ở test tồn kho. **Quy tắc rút ra: test lọc/phạm vi phải kiểm CẢ HAI CHIỀU — thấy cái của mình VÀ không thấy cái của người khác — và phải có dữ liệu thật ở cả hai phía.** Chỉ kiểm một chiều thì truy vấn trả rỗng cũng xanh.
+- **Xem lại khi:** chốt phạm vi cho KHO; hoặc muốn gắn phế với nhà máy để lọc được các đường phế còn lại.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
