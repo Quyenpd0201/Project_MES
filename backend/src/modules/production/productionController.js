@@ -452,8 +452,9 @@ exports.list = async (req, res) => {
     const limit = parseInt(req.query.limit, 10), offset = parseInt(req.query.offset, 10);
     const pageSql = limit > 0 ? ` LIMIT ${Math.min(limit, 5000)} OFFSET ${offset > 0 ? offset : 0}` : '';
 
-    // Áp dụng Data Scope
-    const scopeCond = getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team' });
+    // Áp dụng Data Scope. S1-20: getDataScope push giá trị vào params và trả $n đúng vị trí.
+    // Gọi SAU khi mọi tham số khác đã push xong — dưới đây không còn $n nào được đánh nữa.
+    const scopeCond = getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team', params });
     where.push(`(${scopeCond})`);
 
     const sql = `${SELECT_JOIN} WHERE ${where.join(' AND ')} ORDER BY CASE WHEN po.priority = 'Cao' THEN 1 WHEN po.priority = 'Trung bình' THEN 2 ELSE 3 END, po.created_at DESC${pageSql}`;

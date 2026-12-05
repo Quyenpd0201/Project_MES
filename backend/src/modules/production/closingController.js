@@ -65,7 +65,10 @@ exports.listOrders = async (req, res) => {
     if (status)      { where.push(`po.status = $${i++}`); params.push(status); }
     if (customer_id) { where.push(`po.customer_id = $${i++}`); params.push(customer_id); }
     if (q)           { where.push(`(po.order_code ILIKE $${i} OR p.product_name ILIKE $${i})`); params.push(`%${q}%`); i++; }
-    where.push(`(${getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team' })})`);
+    // S1-20: getDataScope PUSH thẳng vào params, nên phải đồng bộ lại biến đếm i ngay sau đó —
+    // nếu không, mọi $n đánh sau đây sẽ lệch một bậc (đúng loại lỗi đã mắc ở D7).
+    where.push(`(${getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team', params })})`);
+    i = params.length + 1;
 
     const periodMonth = currentPeriodMonth();
     const pmIdx = i++; params.push(periodMonth);
@@ -123,13 +126,15 @@ exports.listOrders = async (req, res) => {
          ${reviewJoin} WHERE ${sqlWhere}`, params)).rows[0].n);
 
     // N = số lệnh trong phạm vi CHƯA có kết quả duyệt ở đợt tháng hiện tại (không chịu ảnh hưởng của bộ lọc đang chọn)
+    // S1-20: params phải là biến (không inline) để getDataScope push giá trị phạm vi vào $3.
+    const nParams = [OPEN_PO_STATUSES, periodMonth];
+    const nScope = getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team', params: nParams });
     const N = Number((await db.query(`
       SELECT COUNT(*)::int AS n FROM production_orders po
         LEFT JOIN production_closing_periods pcp ON pcp.period_month = $2::date
         LEFT JOIN production_closing_reviews r ON r.period_id = pcp.id AND r.production_order_id = po.id
        WHERE po.is_deleted = FALSE AND po.status <> ALL($1::text[]) AND r.id IS NULL
-         AND (${getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team' })})`,
-      [OPEN_PO_STATUSES, periodMonth])).rows[0].n);
+         AND (${nScope})`, nParams)).rows[0].n);
 
     // NVL còn phải trả: canComplete (cùng định nghĩa "Kết thúc lệnh" / màn chi tiết) — chỉ lệnh luồng mới có
     const data = [];
@@ -248,13 +253,15 @@ exports.window = async (req, res) => {
   try {
     const win = await closeWindowOpen(db);
     const periodMonth = currentPeriodMonth();
+    // S1-20: params phải là biến (không inline) để getDataScope push giá trị phạm vi vào $3.
+    const wParams = [OPEN_PO_STATUSES, periodMonth];
+    const wScope = getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team', params: wParams });
     const N = Number((await db.query(`
       SELECT COUNT(*)::int AS n FROM production_orders po
         LEFT JOIN production_closing_periods pcp ON pcp.period_month = $2::date
         LEFT JOIN production_closing_reviews r ON r.period_id = pcp.id AND r.production_order_id = po.id
        WHERE po.is_deleted = FALSE AND po.status <> ALL($1::text[]) AND r.id IS NULL
-         AND (${getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team' })})`,
-      [OPEN_PO_STATUSES, periodMonth])).rows[0].n);
+         AND (${wScope})`, wParams)).rows[0].n);
     res.json({ window: win, N, period_month: periodMonth });
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy khoảng ngày chốt' }); }
 };

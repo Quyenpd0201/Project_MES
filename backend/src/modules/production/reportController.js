@@ -884,8 +884,11 @@ exports.output = async (req, res) => {
   try {
     const { from, to, product = '', team = '', status = '' } = req.query;
     if (!isYmd(from) || !isYmd(to) || from > to) return res.status(400).json({ message: 'Khoảng ngày không hợp lệ' });
-    const scopeSql = getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team' });
-    const period = await periodOutput(db, from, to, { scopeSql });
+    // S1-20: mảng tham số bắt đầu bằng [from, to] (đúng $1, $2 của periodOutput), getDataScope
+    // push giá trị phạm vi vào $3 và trả đúng $n.
+    const scopeParams = [from, to];
+    const scopeSql = getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team', params: scopeParams });
+    const period = await periodOutput(db, from, to, { scopeSql, scopeParams });
     const byId = new Map(period.orders.map((o) => [o.id, o]));
     const { rows } = byId.size
       ? await db.query(`${SELECT_JOIN} WHERE po.id = ANY($1::uuid[]) ORDER BY po.created_at DESC`, [[...byId.keys()]])
