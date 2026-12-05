@@ -431,7 +431,26 @@ async function employeeRows({ fromDate, toDate, stage, shift, team, orderCode } 
     return rows;
 }
 
+/**
+ * Q8 / S1-25 (chốt 2026-12-05 — xem D11): cổng quyền cho HAI báo cáo nhân viên.
+ * Chốt ở ĐÂY chứ không ở route, vì điều kiện có nhánh: ngoài quyền "Hiệu suất nhân viên" /
+ * "Báo cáo giám đốc", tài khoản gắn công nhân (linked_worker) cũng phải đi qua được để TỰ XEM
+ * MÌNH — route không biết chuyện đó. Việc giới hạn "chỉ thấy của mình" nằm ngay dưới, trong
+ * chính hai hàm này (lọc ở employees, chặn tên khác ở employeeTasks).
+ * Trả true nghĩa là ĐÃ trả lời 403, hàm gọi phải dừng.
+ */
+const denyEmployeeReport = (req, res) => {
+  const u = req.user;
+  if (!u) { res.status(401).json({ message: 'Chưa xác thực' }); return true; }
+  if (u.is_admin) return false;
+  if (hasAppPerm(req, 'rep_employee', 'view') || hasAppPerm(req, 'rep_director', 'view')) return false;
+  if (u.linked_worker) return false;   // nhân viên xưởng: cho qua cổng, nhưng chỉ thấy của mình
+  res.status(403).json({ message: 'Bạn không có quyền thực hiện thao tác này' });
+  return true;
+};
+
 exports.employees = async (req, res) => {
+  if (denyEmployeeReport(req, res)) return;
   try {
     let rows = await employeeRows({ ...req.query, ...periodOf(req.query) });
     // Tài khoản gắn với 1 công nhân (linked_worker) mà không được cấp xem "Hiệu suất nhân viên" / "Báo cáo giám đốc"
@@ -448,6 +467,7 @@ exports.employees = async (req, res) => {
 
 // GET /reports/employees/:worker/tasks — chi tiết lệnh + phân tích theo ngày & công đoạn
 exports.employeeTasks = async (req, res) => {
+  if (denyEmployeeReport(req, res)) return;   // Q8 / S1-25 — xem D11
   try {
     const worker = req.params.worker;
     
