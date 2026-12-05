@@ -151,9 +151,34 @@ async function logClosing(client, {
       user?.id || null, userName(user)])).rows[0];
 }
 
+/**
+ * Ghi 1 dòng nhật ký đóng / "hủy hoàn thành" ĐƠN HÀNG vào sales_order_close_log.
+ * Chốt 2026-12-05 (D9). Đặt cạnh logClosing() vì CÙNG một quy tắc ghi (luật 10): chỉ-ghi-thêm,
+ * ghi bằng CHÍNH client của transaction đóng/hủy → việc thành công thì chắc có vết, rollback thì
+ * không để lại vết rác. Hai bảng vẫn riêng (xem plan §2: đơn hàng có unshipped_snapshot, lệnh sản
+ * xuất có review_snapshot; bảng đơn đã có dữ liệu thật trên PRD, gộp là chuyển dữ liệu vô ích).
+ * closedAtBefore / closedByNameBefore: chỉ dòng 'reopen' có — chụp TRƯỚC khi UPDATE đưa 2 cột đó
+ * trên sales_orders về NULL. Không có affected_month: hủy hoàn thành đơn không đổi số báo cáo nào.
+ */
+async function logSalesOrderClosing(client, {
+  salesOrderId, action, closeReason = null, note = null,
+  statusBefore = null, statusAfter = null, closedAtBefore = null, closedByNameBefore = null,
+  unshippedSnapshot = [], user = null,
+}) {
+  return (await client.query(
+    `INSERT INTO sales_order_close_log
+       (sales_order_id, action, close_reason, note, status_before, status_after,
+        closed_at_before, closed_by_name_before, unshipped_snapshot, acted_by, acted_by_name)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)
+     RETURNING id, acted_at`,
+    [salesOrderId, action, closeReason, note, statusBefore, statusAfter,
+      closedAtBefore, closedByNameBefore, JSON.stringify(unshippedSnapshot || []),
+      user?.id || null, userName(user)])).rows[0];
+}
+
 module.exports = {
   closeWindow, closeWindowOpen, assertCloseWindow, closeWindowErrorResponse, CloseWindowError,
-  currentPeriodMonth, ensurePeriod, upsertReview, deleteReviewCurrentMonth, logClosing,
+  currentPeriodMonth, ensurePeriod, upsertReview, deleteReviewCurrentMonth, logClosing, logSalesOrderClosing,
   // Bí danh cho Đội C (brief của C đặt tên hàm hỏi-không-ném là isCloseWindowOpen) — CÙNG một hàm.
   isCloseWindowOpen: closeWindowOpen,
 };

@@ -227,6 +227,7 @@ export const salesOrders = {
   // Đóng đơn giao thiếu / "Hủy hoàn thành" đơn (quyền production.close_period)
   close: (id, data) => http(`/sales-orders/${id}/close`, body("POST", data)),
   reopen: (id, data = {}) => http(`/sales-orders/${id}/reopen`, body("POST", data)),
+  closeLog: (id) => http(`/sales-orders/${id}/close-log`),
   previewExcel: (rows) => http(`/import/orders/preview`, body("POST", { rows })),
   confirmExcel: (rows) => http(`/import/orders/confirm`, body("POST", { rows })),
 };

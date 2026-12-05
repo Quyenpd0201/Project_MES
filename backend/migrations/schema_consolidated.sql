@@ -3134,3 +3134,22 @@ CREATE TABLE IF NOT EXISTS public.production_closing_logs (
 CREATE INDEX IF NOT EXISTS idx_pcl_order ON public.production_closing_logs (production_order_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pcl_date  ON public.production_closing_logs (created_at DESC);
 -- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 46) BÙ 4 CỘT CHO NHẬT KÝ ĐÓNG ĐƠN HÀNG (chủ dự án chốt 2026-12-05 — xem D9)
+--   Bảng sales_order_close_log (mục 42) đã ghi mỗi lần đóng / "hủy hoàn thành" đơn, trong cùng
+--   transaction. Nhưng dòng 'reopen' chỉ giữ LÝ DO của lần đóng bị hủy, KHÔNG giữ AI đã đóng và
+--   ĐÓNG LÚC NÀO — mà reopen đưa closed_by_name / closed_at trên sales_orders về NULL, nên hai
+--   thông tin đó mất hẳn. Đúng thứ cần nhất khi tra. Bù 4 cột cho bằng production_closing_logs.
+--   TẤT CẢ cho NULL: dữ liệu cũ trên PRD không có 4 giá trị này, migration phải chịu được (luật 12).
+--   KHÔNG có affected_month: đã dò 2026-12-05, hủy hoàn thành đơn KHÔNG đổi số báo cáo tháng nào
+--     (báo cáo đơn lọc theo so.order_date, không đọc closed_at; unshipped_amount không báo cáo nào
+--     đọc; mọi chỗ đếm status='Hoàn thành' đều trên production_orders). Lý lẽ đầy đủ ở plan §4.
+--   Gỡ (chạy tay): ALTER TABLE public.sales_order_close_log
+--     DROP COLUMN closed_at_before, DROP COLUMN closed_by_name_before,
+--     DROP COLUMN status_before, DROP COLUMN status_after;
+ALTER TABLE public.sales_order_close_log
+  ADD COLUMN IF NOT EXISTS closed_at_before      timestamptz,   -- dòng reopen: đơn đã đóng lúc nào
+  ADD COLUMN IF NOT EXISTS closed_by_name_before varchar(150),  -- dòng reopen: AI đã đóng
+  ADD COLUMN IF NOT EXISTS status_before         varchar(30),
+  ADD COLUMN IF NOT EXISTS status_after          varchar(30);
+-- ---------------------------------------------------------------------
