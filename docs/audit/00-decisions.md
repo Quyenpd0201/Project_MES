@@ -158,6 +158,22 @@
 - **Cổng kiểm chứng đã làm đúng việc của nó:** cả bộ xanh 411/411 hai lượt mà race riêng vẫn 6/20 đỏ. Nếu chỉ chạy cả bộ rồi báo xong thì đã giao một test chập chờn mới. **Test chập chờn phải đo bằng nhiều lượt chạy RIÊNG file đó.**
 - **Một test chập chờn có thể là lỗi nghiệp vụ thật đang bị che**, không phải "test hay đỏ" — đó là bài học gốc của cả đợt này.
 
+### D15 — P2-01: bỏ 15 index trùng
+- **Ngày:** 2026-12-08. Plan `docs/ai/plans/2026-12-08-p2-01-bo-index-trung.md` (chủ dự án duyệt).
+- **Đã làm:** 14 nhóm / 15 index thừa (audit 08 §2), mỗi bản thừa **giống hệt** bản giữ (cùng bảng, cùng một cột, btree, không WHERE, không UNIQUE) → không đổi kết quả truy vấn nào. Giữ bản ở schema nền.
+- **Cái bẫy đã tránh:** trên DB đã có, `migrate.js` chạy lại khối POST-MIGRATION **mỗi lần deploy**. Nếu chỉ thêm DROP mà để nguyên dòng `CREATE INDEX IF NOT EXISTS` của bản thừa ở mục 8 thì mỗi lần deploy sẽ **dựng lại rồi xóa** index — vô ích, khóa bảng. Nên: gỡ 16 dòng CREATE (thay bằng ghi chú, theo đúng tiền lệ mục 37 / `idx_pt_production_order`) + mục **47** mới.
+- **Mục 47 CREATE bản giữ TRƯỚC rồi mới DROP bản thừa** — phòng DB dựng từ lịch sử khác mà thiếu bản giữ: xóa mù sẽ làm bảng mất hẳn index trên cột đó. Idempotent.
+- **Đã kiểm chứng:** 6 test `backend/tests/schema.indexes.test.js` (DB riêng `mes_test_schema_idx`): truy vấn `pg_index` **tổng quát** (bắt cả trùng phát sinh sau này) trên DB dựng mới; đủ 14 bản giữ; áp POST-MIGRATION 2 lần; DB cũ còn bản trùng → dọn sạch; DB cũ thiếu bản giữ → tạo lại bản giữ; và kiểm tĩnh schema không còn dòng CREATE của bản thừa. `npm test` **417/417** xanh 2 lượt. Kiểm ngược 2 chiều: thêm lại dòng CREATE thừa → đỏ; bỏ một DROP → đỏ.
+- **Hai lỗi tự bắt được khi kiểm ngược:**
+  1. Test tĩnh viết bằng template literal → `s` thành chữ "s", `` thành ký tự backspace → regex **không bao giờ khớp**, test xanh vô nghĩa. Lại đúng họ "lưới rỗng" (D12, D14). Kiểm ngược lộ ra; đã sửa.
+  2. **`scripts/reset-test-db.js` gõ cứng 2 DB** (`mes_test_hr`, `mes_test_rolls`) → 3 DB test của các phiên trước (`mes_test_so_closelog`, `mes_test_report_perm`) và DB mới **không bao giờ được dựng lại sạch**, mang dữ liệu/cấu trúc từ lượt trước. Đã đổi sang **tự quét** `tests/*.test.js` — thêm file test dùng DB riêng là tự được dựng lại.
+- **Rollback:** `CREATE INDEX IF NOT EXISTS` lại 15 bản thừa theo cặp bảng/cột ở mục 47; hoặc `git revert` rồi deploy.
+
+### D16 — Không làm nhãn barcode / QR → bỏ phần index `task_code` của P2-02
+- **Ngày:** 2026-12-08. **Chốt:** phần barcode dán nhãn **không làm**.
+- **Hệ quả:** P2-02 có hai phần. Phần index `production_tasks(task_code)` được đề xuất với lý do *"quét QR tra lô theo mã, gọi thường xuyên"* → **không còn lý do, BỎ**. Câu kiểm mã lô trùng trên PRD không cần chạy nữa. Phần `inventory_transactions(created_at)` **vẫn làm**, đi cùng P2-03 (lọc ngày lịch sử kho), không liên quan barcode.
+- **Không xóa code** tra lô theo mã (`/production/task-by-code/:code`) — vẫn nằm đó, đã áp phạm vi dữ liệu ở S1-21, để sau này làm nhãn thì dùng lại.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.

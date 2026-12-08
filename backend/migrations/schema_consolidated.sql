@@ -1229,7 +1229,7 @@ CREATE INDEX idx_bl_mat ON public.bom_lines USING btree (material_id);
 -- Name: idx_bomlines_bom; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_bomlines_bom ON public.bom_lines USING btree (bom_id);
+-- (idx_bomlines_bom: bỏ 2026-12-08 — trùng idx_bl_bom, xem mục 47)
 
 
 --
@@ -1271,7 +1271,7 @@ CREATE INDEX idx_dni_dn ON public.delivery_note_items USING btree (delivery_note
 -- Name: idx_dni_note; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_dni_note ON public.delivery_note_items USING btree (delivery_note_id);
+-- (idx_dni_note: bỏ 2026-12-08 — trùng idx_dni_dn, xem mục 47)
 
 
 --
@@ -1537,7 +1537,7 @@ CREATE INDEX idx_soi_product ON public.sales_order_items USING btree (product_id
 -- Name: idx_stock_product; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_stock_product ON public.inventory_stock USING btree (product_id);
+-- (idx_stock_product: bỏ 2026-12-08 — trùng idx_ist_product, xem mục 47)
 
 
 --
@@ -2262,25 +2262,25 @@ CREATE TABLE IF NOT EXISTS public.recycling_rolls (
 ALTER TABLE public.daily_scrap_records ADD COLUMN IF NOT EXISTS employee_id uuid REFERENCES public.employees(id);
 ALTER TABLE public.daily_scrap_records ADD COLUMN IF NOT EXISTS recorder_name character varying;
 
-CREATE INDEX IF NOT EXISTS idx_dni_delivery_note        ON public.delivery_note_items (delivery_note_id);
+-- (idx_dni_delivery_note: bỏ 2026-12-08 — trùng idx_dni_dn, xem mục 47)
 CREATE INDEX IF NOT EXISTS idx_dni_sales_order_item     ON public.delivery_note_items (sales_order_item_id);
 CREATE INDEX IF NOT EXISTS idx_dn_customer              ON public.delivery_notes (customer_id);
-CREATE INDEX IF NOT EXISTS idx_dn_sales_order           ON public.delivery_notes (sales_order_id);
-CREATE INDEX IF NOT EXISTS idx_soi_sales_order          ON public.sales_order_items (sales_order_id);
+-- (idx_dn_sales_order: bỏ 2026-12-08 — trùng idx_dn_so, xem mục 47)
+-- (idx_soi_sales_order: bỏ 2026-12-08 — trùng idx_soi_order, xem mục 47)
 CREATE INDEX IF NOT EXISTS idx_soi_product              ON public.sales_order_items (product_id);
-CREATE INDEX IF NOT EXISTS idx_po_sales_order           ON public.production_orders (sales_order_id);
-CREATE INDEX IF NOT EXISTS idx_po_sales_order_item      ON public.production_orders (sales_order_item_id);
+-- (idx_po_sales_order: bỏ 2026-12-08 — trùng idx_po_so, xem mục 47)
+-- (idx_po_sales_order_item: bỏ 2026-12-08 — trùng idx_po_soi, xem mục 47)
 CREATE INDEX IF NOT EXISTS idx_po_product               ON public.production_orders (product_id);
 -- (idx_pt_production_order: bỏ 2026-11-13 — trùng idx_pt_po, xem mục 37)
 CREATE INDEX IF NOT EXISTS idx_pt_assigned_worker_id    ON public.production_tasks (assigned_worker_id);
-CREATE INDEX IF NOT EXISTS idx_pom_production_order     ON public.production_order_materials (production_order_id);
-CREATE INDEX IF NOT EXISTS idx_pom_material             ON public.production_order_materials (material_id);
-CREATE INDEX IF NOT EXISTS idx_stock_product            ON public.inventory_stock (product_id);
-CREATE INDEX IF NOT EXISTS idx_stock_location           ON public.inventory_stock (location_id);
-CREATE INDEX IF NOT EXISTS idx_trx_product              ON public.inventory_transactions (product_id);
-CREATE INDEX IF NOT EXISTS idx_trx_ref_code             ON public.inventory_transactions (ref_code);
-CREATE INDEX IF NOT EXISTS idx_osl_slip                 ON public.outbound_slip_lines (slip_id);
-CREATE INDEX IF NOT EXISTS idx_os_prod_order            ON public.outbound_slips (prod_order_id);
+-- (idx_pom_production_order: bỏ 2026-12-08 — trùng idx_pom_po, xem mục 47)
+-- (idx_pom_material: bỏ 2026-12-08 — trùng idx_pom_mat, xem mục 47)
+-- (idx_stock_product: bỏ 2026-12-08 — trùng idx_ist_product, xem mục 47)
+-- (idx_stock_location: bỏ 2026-12-08 — trùng idx_ist_location, xem mục 47)
+-- (idx_trx_product: bỏ 2026-12-08 — trùng idx_itx_product, xem mục 47)
+-- (idx_trx_ref_code: bỏ 2026-12-08 — trùng idx_itx_ref, xem mục 47)
+-- (idx_osl_slip: bỏ 2026-12-08 — trùng idx_obsl_slip, xem mục 47)
+-- (idx_os_prod_order: bỏ 2026-12-08 — trùng idx_obs_po, xem mục 47)
 CREATE INDEX IF NOT EXISTS idx_recroll_ticket           ON public.recycling_rolls (ticket_id);
 CREATE INDEX IF NOT EXISTS idx_dsi_record               ON public.daily_scrap_items (record_id);
 CREATE INDEX IF NOT EXISTS idx_locations_warehouse      ON public.locations (warehouse_id);
@@ -3152,4 +3152,43 @@ ALTER TABLE public.sales_order_close_log
   ADD COLUMN IF NOT EXISTS closed_by_name_before varchar(150),  -- dòng reopen: AI đã đóng
   ADD COLUMN IF NOT EXISTS status_before         varchar(30),
   ADD COLUMN IF NOT EXISTS status_after          varchar(30);
+-- ---------------------------------------------------------------------
+-- 47) BỎ 15 INDEX TRÙNG (P2-01 — chủ dự án duyệt 2026-12-08; audit 08 §2)
+--   14 nhóm: mỗi bản thừa GIỐNG HỆT bản giữ (cùng bảng, cùng MỘT cột, btree, không WHERE, không
+--   UNIQUE) → bỏ không đổi kết quả truy vấn nào; mỗi lần ghi bớt cập nhật một index vô ích.
+--   Dòng CREATE của bản thừa ở schema nền và ở mục 8 đã thay bằng ghi chú — nếu để nguyên, mục 8
+--   (CREATE IF NOT EXISTS) sẽ DỰNG LẠI chúng mỗi lần deploy rồi mục này lại xóa: vô ích, khóa bảng.
+--   THỨ TỰ: CREATE bản giữ TRƯỚC, rồi mới DROP bản thừa — phòng DB dựng từ lịch sử khác mà THIẾU
+--   bản giữ: xóa mù bản thừa sẽ làm bảng mất hẳn index trên cột đó. Chạy lại nhiều lần vẫn đúng.
+--   DROP INDEX khóa bảng chốc lát; các bảng vài nghìn dòng → mili giây.
+--   Gỡ (rollback): CREATE INDEX IF NOT EXISTS lại bản thừa theo đúng cặp bảng/cột dưới đây.
+CREATE INDEX IF NOT EXISTS idx_bl_bom        ON public.bom_lines (bom_id);
+DROP INDEX IF EXISTS public.idx_bomlines_bom;
+CREATE INDEX IF NOT EXISTS idx_dni_dn        ON public.delivery_note_items (delivery_note_id);
+DROP INDEX IF EXISTS public.idx_dni_note;
+DROP INDEX IF EXISTS public.idx_dni_delivery_note;
+CREATE INDEX IF NOT EXISTS idx_dn_so         ON public.delivery_notes (sales_order_id);
+DROP INDEX IF EXISTS public.idx_dn_sales_order;
+CREATE INDEX IF NOT EXISTS idx_ist_product   ON public.inventory_stock (product_id);
+DROP INDEX IF EXISTS public.idx_stock_product;
+CREATE INDEX IF NOT EXISTS idx_ist_location  ON public.inventory_stock (location_id);
+DROP INDEX IF EXISTS public.idx_stock_location;
+CREATE INDEX IF NOT EXISTS idx_itx_product   ON public.inventory_transactions (product_id);
+DROP INDEX IF EXISTS public.idx_trx_product;
+CREATE INDEX IF NOT EXISTS idx_itx_ref       ON public.inventory_transactions (ref_code);
+DROP INDEX IF EXISTS public.idx_trx_ref_code;
+CREATE INDEX IF NOT EXISTS idx_obsl_slip     ON public.outbound_slip_lines (slip_id);
+DROP INDEX IF EXISTS public.idx_osl_slip;
+CREATE INDEX IF NOT EXISTS idx_obs_po        ON public.outbound_slips (prod_order_id);
+DROP INDEX IF EXISTS public.idx_os_prod_order;
+CREATE INDEX IF NOT EXISTS idx_pom_po        ON public.production_order_materials (production_order_id);
+DROP INDEX IF EXISTS public.idx_pom_production_order;
+CREATE INDEX IF NOT EXISTS idx_pom_mat       ON public.production_order_materials (material_id);
+DROP INDEX IF EXISTS public.idx_pom_material;
+CREATE INDEX IF NOT EXISTS idx_po_soi        ON public.production_orders (sales_order_item_id);
+DROP INDEX IF EXISTS public.idx_po_sales_order_item;
+CREATE INDEX IF NOT EXISTS idx_po_so         ON public.production_orders (sales_order_id);
+DROP INDEX IF EXISTS public.idx_po_sales_order;
+CREATE INDEX IF NOT EXISTS idx_soi_order     ON public.sales_order_items (sales_order_id);
+DROP INDEX IF EXISTS public.idx_soi_sales_order;
 -- ---------------------------------------------------------------------
