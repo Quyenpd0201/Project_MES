@@ -197,6 +197,16 @@
 - **Đã kiểm chứng:** 5 test; `npm test` **429/429** xanh 2 lượt. Kiểm ngược 3 kiểu: thêm vi phạm mới (core → sales) → đỏ; "sửa" một mục nợ → đỏ (danh sách sai sự thật); làm hỏng bộ quét → 3 test đỏ.
 - **LƯU Ý:** file test nằm trong `backend/tests/` nên theo D3 / `.gitignore` **chỉ ở máy này, không lên GitHub** — lưới chặn cho P2-07 chỉ chạy trên máy này.
 
+### D19 — P2-07: tách `productionController.js` (1.762 dòng) thành 9 file, giữ nguyên hành vi
+- **Ngày:** 2026-12-08. Plan `docs/ai/plans/2026-12-08-p2-07-tach-production-controller.md`.
+- **Đã làm:** dời **nguyên văn** từng hàm sang 9 file cùng thư mục, mỗi file ≤ 350 dòng:
+  `orderReadService` (112) · `orderService` (326) · `orderRecompute` (85) · `scheduleService` (146) · `taskService` (310) · `taskCompletionService` (220) · `stockPostingService` (239) · `materialPlanService` (202) · `materialIssueService` (220).
+  `productionController.js` còn **45 dòng**, làm **mặt tiền** xuất lại đúng 30 tên cũ → 4 file đang gọi vào nó và 2 file test **không sửa gì**. Lộ trình gợi ý 4 file (`orderService` / `taskService` / `materialService` / `stockPostingService`) nhưng với giới hạn 350 dòng thì phải chia nhỏ hơn.
+- **Chỉ DỜI, không SỬA — bằng chứng:** tách bằng script cắt theo ranh giới hàm (không chép tay 1.700 dòng); script tự so toàn bộ dòng trước/sau và dừng nếu có dòng rơi hay nhân đôi. Mặt tiền xuất ra **giống hệt trước**: 30 tên, cùng kiểu, cùng số tham số, `SELECT_JOIN` cùng độ dài.
+- **Kiểm thiếu `require`** (lỗi chỉ lộ khi đúng nhánh đó chạy — test có thể không đi qua): quét mọi tên cấp cao nhất của file gốc xuất hiện ở đâu trong file mới mà không khai báo → chỉ 2 chỗ, đều nằm trong **chú thích**. Đồ thị require giữa các file mới **không có vòng** (vòng trong CommonJS làm hàm nạp ra `undefined` âm thầm). Có một `require('./closingController')` nằm **trong thân hàm** `reopenTask` — y như bản gốc, chạy lúc gọi, không tạo vòng lúc nạp.
+- **Đã kiểm chứng:** `npm test` **429/429** xanh 2 lượt (lượt 1 và 3). Lượt 2 có `nvl.review1.api.test.js` đỏ **ở cấp file** — đã xác minh bằng `crash.log`: mã thoát `0xC0000409` (Node tự abort trước khi test nào chạy) = lỗi hạ tầng đã chốt để nguyên; chạy riêng file đó 5/5 lần xanh. Test kiến trúc (P2-05) vẫn xanh.
+- **Thêm hàm mới:** viết vào file `*Service.js` phù hợp rồi xuất lại ở mặt tiền.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
