@@ -80,9 +80,11 @@ exports.getDataScope = (req, moduleKey, action = 'view', config = {}) => {
     if (scope === 'WAREHOUSE') {
       const val = pval.scopeValue;
       if (!val) return '1=1';           // Q1: chưa cấu hình thì CHO QUA
-      // CHƯA CHỐT: dòng tồn chưa có vị trí (location_id NULL → w.name NULL) hiện đang BỊ ẨN khỏi
-      // người có phạm vi kho. Câu hỏi song song với S1-21 nhưng cho KHO, chủ dự án chưa trả lời
-      // nên GIỮ NGUYÊN hành vi, không tự quyết (luật 11). Muốn cho thấy thì đổi sang bindOrUnset.
+      // ĐÃ CHỐT 2026-12-08 (D13): KHÔNG thêm nhánh "chưa gán" cho kho — khác với nhà máy (S1-21).
+      // Dòng tồn chưa có vị trí (location_id NULL → w.name NULL) là DỮ LIỆU CŨ mà chủ dự án sẽ bỏ
+      // đi, nên không cần xử lý: cứ để chúng bị ẩn khỏi người có phạm vi kho. Chốt chặn M14
+      // (inventoryController) đã không cho tạo dòng mới nào thiếu vị trí nữa.
+      // Đừng "làm cho nhất quán với nhà máy" — đã hỏi và chủ dự án quyết là không cần.
       return bind(warehouseCol, val);
     }
 

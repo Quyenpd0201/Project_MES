@@ -123,6 +123,41 @@
 - **BÀI HỌC — "lưới rỗng", gặp hai lần trong cùng đợt:** test Gantt và màn Thực thi viết ra ban đầu **xanh ngay** mà không cần sửa code — vì hai lệnh dùng trong test **chưa có công đoạn nào**, nên danh sách rỗng và *"không lọt lệnh nhà máy khác"* thỏa một cách vô nghĩa. Lần trước (S1-20) cũng y vậy ở test tồn kho. **Quy tắc rút ra: test lọc/phạm vi phải kiểm CẢ HAI CHIỀU — thấy cái của mình VÀ không thấy cái của người khác — và phải có dữ liệu thật ở cả hai phía.** Chỉ kiểm một chiều thì truy vấn trả rỗng cũng xanh.
 - **Xem lại khi:** chốt phạm vi cho KHO; hoặc muốn gắn phế với nhà máy để lọc được các đường phế còn lại.
 
+### D13 — Phạm vi theo KHO với dòng tồn chưa có vị trí: KHÔNG xử lý
+- **Ngày:** 2026-12-08. Khép lại câu hỏi để mở ở D12.
+- **Chốt:** **không cần xử lý.** Dòng tồn chưa có vị trí (`location_id` NULL → `w.name` NULL) là **dữ liệu cũ mà chủ dự án sẽ bỏ đi**, nên cứ để chúng bị ẩn khỏi người có phạm vi kho. **Khác** với lệnh chưa gán nhà máy (S1-21 cho thấy) — đừng "làm cho nhất quán".
+- **Vì sao an toàn để bỏ qua:** chốt chặn **M14** (`inventoryController.js:378` — *"Vui lòng chọn kho / vị trí."*) đã **không cho tạo dòng mới nào thiếu vị trí**, nên số dòng này chỉ giảm, không tăng. Những dòng đó cũng vốn đã không hiện ở cây kho và không chuyển / xuất / giao được.
+- **Đã làm:** chỉ ghi chú lại trong `core/dataScope.js` (nhánh WAREHOUSE) cho người sau khỏi hỏi lại. **Không đổi một dòng code chạy nào**, test giữ nguyên (test khóa `w.name = $1` không có nhánh "chưa gán" vẫn đúng).
+
+### D14 — Lệnh đã ĐÓNG thì không trả NVL được nữa (chặn một chiều)
+- **Ngày:** 2026-12-08. Plan: `docs/ai/plans/2026-12-08-chan-tra-nvl-sau-khi-dong-lenh.md`.
+- **Chốt:** **chặn một chiều** — "đóng rồi mới trả" thì chặn; **"trả rồi mới đóng" VẪN CHO QUA**.
+- **Tìm ra thế nào:** lỗi test chập chờn `closing.race.test.js:161`, tái hiện **2 lần trong 170 lượt** đo ngày 2026-12-08. **Đây là lỗi nghiệp vụ thật, không phải lỗi test, cũng không phải lỗi thao tác của người dùng.**
+- **Câu báo lỗi cũ trong test ĐOÁN SAI nguyên nhân** ("bên đóng đọc số cũ"). Hai luồng khóa **cùng thứ tự** (`outbound_slips FOR UPDATE` → `production_orders FOR UPDATE`) nên chạy tuần tự, không ai đọc số bẩn.
+- **Lỗ thật:** `createMaterialReturn` (`productionController.js:1248`) chỉ chặn `status === 'Đã hủy'`, **không kiểm cờ đã đóng** (`close_reason`). Hệ quả:
+  ```
+  Đóng lệnh trước: khai hao hụt 100, không trả gì → NVL vẫn "còn trả được 100"
+  Rồi ai trả 100  → kho +100, mà hao hụt 100 vẫn nằm đó → SỔ THỪA 100
+  ```
+  Thứ tự nào thắng là ngẫu nhiên → lỗi chỉ hiện ~1/10 lượt chạy cả bộ.
+- **Con số hao hụt KHÔNG sai** (lúc ghi thật sự chưa ai trả gì). Cái sai là **cho trả sau khi đã chốt sổ** → chỉ cần chặn, **không sửa số nào**.
+- **Vì sao không chọn "trả xong thì tự giảm hao hụt đã ghi":** bản ghi hao hụt có thể **đã được duyệt** (`approved_by`, `approved_at`); sửa số đã duyệt là phá kỷ luật sổ sách, nguy hiểm hơn lỗi đang chữa.
+- **Vì sao chặn gần như không làm phiền ai:** màn đóng lệnh **đã tự điền sẵn** số NVL cần trả theo tỉ lệ sản lượng thực tế (`close-preview` → `suggested_items`, điền ở `closing.jsx:111`). Để nguyên là trả hết phần chưa dùng → hao hụt 0 → **cả hai thứ tự đều đúng sổ**. Lỗ chỉ mở khi người đóng **sửa số trả xuống thấp hơn** số điền sẵn (khai hao hụt thật). Sau khi chặn, chỉ người đó mới gặp, và bấm **"Hủy hoàn thành"** là làm lại được.
+- **ĐÃ DÒ hai luồng cùng loại — KHÔNG có lỗ:** lệnh đã đóng thì **xuất NVL** (`request-materials`) và **nhập sản lượng** (`PUT /production/tasks/:id`) **đều đã bị chặn sẵn**. Hiện trạng này được **khóa bằng test** (`closing.guard.api.test.js`, test "DÒ (không siết)") để hôm nào đổi là đỏ ngay.
+- **Hai test race cũ đang CHE lỗi, đã sửa cả hai:**
+  1. Test ở `:161` kỳ vọng `okCount === 2` + hao hụt 0, tức mặc định bên trả **luôn** thắng → chập chờn.
+  2. Test *"mỗi bên trả một nửa"* chỉ kiểm **tổng đã trả**, **không kiểm hao hụt bao giờ** — nên khi bên đóng thắng (trả 50 + hao hụt 50, rồi bên kia trả thêm 50 = **sổ thừa 50**) nó **vẫn XANH**.
+  Nay cả hai khóa đúng **đẳng thức sổ**: `đã trả + hao hụt == số đề xuất`, cộng kho khớp số đã trả. Kỳ vọng **không phụ thuộc thứ tự thắng** → hết chập chờn mà vẫn bắt được lỗi.
+- **Đã kiểm chứng:** 7 test mới `backend/tests/closing.guard.api.test.js` (RED trước: 3 đỏ) + sửa 2 test trong `closing.race.test.js`. Kiểm ngược: bỏ chốt chặn → guard test đỏ ngay, và test race bắt được sổ lệch ở lượt thứ 6/6.
+- **Test race thứ BA cũng chập chờn vì cùng một lý do, phát hiện muộn ở cổng kiểm chứng:** test *"đóng + trả cùng lúc, cả hai trả hết"* khóa cứng vào **câu chữ** của thông báo chặn (`/chỉ còn trả được/`). Sau khi thêm chốt chặn, bên thua có thể bị chặn vì *"đã đóng"* thay vì *"chỉ còn trả được"* — tùy bên nào thắng → **6/20 lượt đỏ**. Đã sửa thành nhận **cả hai lý do hợp lệ**. Sau sửa: **0/20 lượt đỏ**.
+- **BÀI HỌC (ba lần trong hai phiên, cùng một họ):** kỳ vọng của test **không được phụ thuộc vào thứ tự thắng** hay vào **câu chữ** của thông báo. Ba kiểu đã gặp:
+  1. **Lưới rỗng** (D12): chỉ kiểm "không thấy của người khác" → kết quả rỗng cũng xanh.
+  2. **Một phía của đẳng thức** (D14): chỉ kiểm tổng đã trả, không kiểm hao hụt → sổ lệch vẫn xanh.
+  3. **Khóa vào câu chữ** (D14): chặn đúng nhưng câu khác → đỏ oan, và đỏ ngẫu nhiên.
+  Cách làm đúng: khóa **bất biến nghiệp vụ** (ở đây là `đã trả + hao hụt == đề xuất`, và kho khớp số đã trả), rồi **chạy lại nhiều lượt** (≥20) để chứng minh hết chập chờn — chạy một lượt xanh **không phải bằng chứng**.
+- **Cổng kiểm chứng đã làm đúng việc của nó:** cả bộ xanh 411/411 hai lượt mà race riêng vẫn 6/20 đỏ. Nếu chỉ chạy cả bộ rồi báo xong thì đã giao một test chập chờn mới. **Test chập chờn phải đo bằng nhiều lượt chạy RIÊNG file đó.**
+- **Một test chập chờn có thể là lỗi nghiệp vụ thật đang bị che**, không phải "test hay đỏ" — đó là bài học gốc của cả đợt này.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.

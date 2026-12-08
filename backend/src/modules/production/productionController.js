@@ -1245,9 +1245,24 @@ exports.createMaterialReturn = async (req, res) => {
     const poId = req.params.id;
     await client.query('BEGIN');
     await client.query(`SELECT 1 FROM outbound_slips WHERE prod_order_id = $1 ORDER BY id FOR UPDATE`, [poId]);
-    const po = (await client.query(`SELECT id, order_code, status, quantity, nvl_strict FROM production_orders WHERE id = $1 AND is_deleted = FALSE FOR UPDATE`, [poId])).rows[0];
+    const po = (await client.query(`SELECT id, order_code, status, quantity, nvl_strict, close_reason FROM production_orders WHERE id = $1 AND is_deleted = FALSE FOR UPDATE`, [poId])).rows[0];
     if (!po) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' }); }
     if (po.status === 'Đã hủy') { await client.query('ROLLBACK'); return res.status(400).json({ message: 'Lệnh đã Hủy — NVL đã được trả khi hủy lệnh.' }); }
+    // D14 — LỆNH ĐÃ ĐÓNG = ĐÃ CHỐT SỔ, không trả NVL được nữa. Chặn MỘT CHIỀU (chủ dự án chốt
+    // 2026-12-08): "trả rồi mới đóng" VẪN CHO QUA (bên đóng thấy không còn gì để trả → hao hụt 0,
+    // sổ đúng); chỉ chặn "đóng rồi mới trả".
+    // Vì sao: khi đóng, phần NVL chưa dùng mà không trả đã được ghi thành HAO HỤT (có lý do, vượt
+    // ngưỡng thì phải duyệt). Cho trả thêm sau đó thì kho +N trong khi hao hụt N vẫn nằm đó → sổ
+    // THỪA N so với số thực xuất. Bản ghi hao hụt có thể đã được duyệt nên KHÔNG sửa nó; chặn ở
+    // đây là chỗ đúng. Người dùng muốn trả thật thì bấm "Hủy hoàn thành" rồi trả.
+    // Đọc close_reason SAU khi đã lấy khóa FOR UPDATE ở trên — đọc trước khóa là lại đọc số cũ.
+    if (po.close_reason != null) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        code: 'ORDER_CLOSED',
+        message: `Lệnh ${po.order_code} đã đóng — bấm "Hủy hoàn thành" trước nếu muốn trả NVL.`,
+      });
+    }
     const sources = await orderSources(client, poId);
     const byId = new Map(sources.map((r) => [r.trx_id, r]));
     const picks = [];
