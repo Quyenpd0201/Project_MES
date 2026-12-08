@@ -769,8 +769,17 @@ function ProductDetail({ id, onBack, onDeleted, onOpenOrder, onOpenProductionOrd
     finally { setUploading(false); }
   };
   const viewFile = async (att) => {
-    try { const f = await productFiles.file(id, att.id); const w = window.open("", "_blank"); // M-05: không chèn chuỗi vào HTML — tạo phần tử bằng DOM, chỉ mở dữ liệu dạng data:
+    try { const f = await productFiles.file(id, att.id);
       if (!String(f.data || "").startsWith("data:")) return toast.error("Tệp không hợp lệ");
+      // P2-17: chỉ MỞ TRỰC TIẾP khi máy chủ báo an toàn (ảnh, PDF, văn bản thuần — xét theo ruột tệp).
+      // Còn lại (Word, Excel… và dữ liệu cũ đã lỡ lưu HTML) → TẢI VỀ, không bao giờ mở ra trong app.
+      if (!f.inline_ok) {
+        const a = document.createElement("a");
+        a.href = f.data; a.download = f.name || "tai-lieu"; a.rel = "noopener";
+        document.body.appendChild(a); a.click(); a.remove();
+        return;
+      }
+      const w = window.open("", "_blank"); // M-05: không chèn chuỗi vào HTML — tạo phần tử bằng DOM, chỉ mở dữ liệu dạng data:
       if (w) {
         w.document.title = f.name || "Tệp đính kèm";
         const fr = w.document.createElement("iframe");
@@ -836,7 +845,8 @@ function ProductDetail({ id, onBack, onDeleted, onOpenOrder, onOpenProductionOrd
             action={can("products", "edit") && (
               <label className="btn-ghost text-blue-600 border-blue-200 hover:bg-blue-50 cursor-pointer">
                 <Upload size={16} /> Tải lên
-                <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" className="hidden"
+                {/* P2-17: khớp danh sách trắng ở backend (core/lib/attachments.js) — không có SVG / HTML */}
+                <input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx" className="hidden"
                   onChange={(e) => { onUpload(e.target.files); e.target.value = ""; }} />
               </label>
             )}>

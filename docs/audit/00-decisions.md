@@ -241,6 +241,18 @@
 - **Đã kiểm chứng:** 5 test `backend/tests/employees.phone-hidden.test.js` (RED trước 3 đỏ), gồm test **không có tín hiệu để dò**: `?phone=<số đúng>` và `?phone=<số bịa>` phải cho cùng kết quả. Kiểm ngược từng lớp: bỏ chặn tìm kiếm → 2 đỏ; bỏ ẩn trường → 1 đỏ.
 - **Lỗ CÙNG LOẠI ở KHÁCH HÀNG — đã sửa luôn (chủ dự án bảo 2026-12-08):** khách đã ẩn trường liên hệ khi trả về (`hideCustomerContact`) nhưng `phone` vẫn nằm trong cột tìm kiếm khách → người xem đơn mà không có quyền liên hệ **dò được SĐT khách** bằng `?q=` / `?phone=`. Sửa bằng đúng cơ chế `hiddenSearchCols` (`customerHiddenSearchCols` bỏ mọi trường liên hệ khỏi tìm kiếm). 4 test `backend/tests/customers.phone-search.test.js` (RED trước 2 đỏ, xác nhận lỗ có thật); kiểm ngược bỏ phần chặn → 2 đỏ.
 
+### D23 — P2-17: chỉ nhận loại tệp đính kèm an toàn; loại không xem trực tiếp được thì tải về
+- **Ngày:** 2026-12-08. Làm thẳng (việc nhỏ, rõ, theo lộ trình).
+- **Hiện trạng đã sửa:** tài liệu sản phẩm lưu dạng chuỗi `data:<loại>;base64,…`, web mở trong iframe; trước đây nhận **mọi** loại → tệp HTML / SVG (có thể chứa script) được lưu và mở ra trong app.
+- **Đã làm — một định nghĩa `core/lib/attachments.js`:**
+  1. **Danh sách trắng** khi tải lên: ảnh PNG/JPEG/GIF/WEBP, PDF, văn bản thuần/CSV, Word, Excel, PowerPoint. **Không** nhận HTML, SVG, XML, JS… Đây là **mặc định an toàn do người làm chọn** — chủ dự án cần loại khác thì thêm vào `ALLOWED`.
+  2. Kiểm **CẢ HAI** chỗ khai loại tệp — trường `content_type` VÀ loại **trong** chuỗi `data:` — đều do phía gửi điền; phải khớp nhau. Lưu loại **thật** (ruột chuỗi data:), không lưu lời khai.
+  3. Khi lấy tệp, máy chủ trả `inline_ok` (xét theo **ruột** chuỗi data:, không tin cột `content_type`): ảnh / PDF / văn bản thuần → web **mở trực tiếp**; còn lại — kể cả **dữ liệu CŨ đã lỡ lưu HTML** trước bản này — web **tải về** (`<a download>`), không bao giờ mở ra trong app.
+  4. Web: ô chọn tệp thu hẹp cho khớp danh sách trắng (trước cho chọn `image/*` gồm cả SVG).
+- **Đã kiểm chứng:** 8 test `backend/tests/attachments.whitelist.test.js` (RED trước 7 đỏ): HTML → 400 và không lưu (nghiệm thu lộ trình); SVG → 400; khai ảnh mà ruột HTML → 400; chuỗi không đúng dạng → 400; loại hợp lệ vẫn tải lên; `inline_ok` đúng cho ảnh / Excel / dữ liệu cũ HTML / dữ liệu cũ khai ảnh mà ruột HTML. Kiểm ngược: bỏ chặn tải lên → 4 đỏ; `inline_ok` luôn true → 3 đỏ.
+- **Không đổi CSDL — không cần migrate.** Dữ liệu cũ không bị sửa; chỉ cách mở thay đổi.
+- **Chưa chạy thử giao diện thật** (app nối CSDL thật). Chủ dự án nên thử: mở một tệp ảnh/PDF (phải xem được như cũ) và một tệp Excel (giờ sẽ tải về thay vì mở).
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
