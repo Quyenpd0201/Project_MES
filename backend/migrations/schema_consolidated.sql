@@ -3192,3 +3192,11 @@ DROP INDEX IF EXISTS public.idx_po_sales_order;
 CREATE INDEX IF NOT EXISTS idx_soi_order     ON public.sales_order_items (sales_order_id);
 DROP INDEX IF EXISTS public.idx_soi_sales_order;
 -- ---------------------------------------------------------------------
+-- 48) INDEX NGÀY CHO LỊCH SỬ KHO (P2-03 + phần còn lại của P2-02 — 2026-12-08)
+--   Màn lịch sử kho lọc theo ngày và xếp ORDER BY created_at DESC trên inventory_transactions —
+--   bảng lớn nhanh nhất. Điều kiện lọc đã đổi sang DẠNG KHOẢNG (core/lib/dates.js: vnDayStart /
+--   vnDayEnd) nên giờ mới dùng được index này; cách cũ ép kiểu cột nên index nào cũng vô dụng.
+--   (Phần index production_tasks(task_code) của P2-02 ĐÃ BỎ — không làm barcode, xem D16.)
+--   Gỡ: DROP INDEX IF EXISTS public.idx_itx_created_at;
+CREATE INDEX IF NOT EXISTS idx_itx_created_at ON public.inventory_transactions (created_at DESC);
+-- ---------------------------------------------------------------------

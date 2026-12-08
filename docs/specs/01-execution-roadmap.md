@@ -134,8 +134,8 @@ Chỉ viết test, **không đổi code**. Nếu test lộ ra bug thì ghi lại
 | ID | Mức | Task | File bị tác động | Tiên quyết | Nghiệm thu | Rollback |
 |---|---|---|---|---|---|---|
 | P2-01 | P1 | ✅ **Xong** 2026-12-08 (D15) — Bỏ 15 index trùng (giữ 1 mỗi nhóm) | migration mới | P0-00a | `pg_index` không còn nhóm trùng; test pass | Migration đảo (tạo lại index) |
-| P2-02 | P1 | ~~Index `production_tasks(task_code)`~~ **bỏ — không làm barcode (D16)**; còn lại: `inventory_transactions(created_at)` (làm cùng P2-03) | migration mới | P0-00a | `EXPLAIN` dùng index trên dữ liệu đủ lớn | Migration đảo |
-| P2-03 | P1 | Lọc ngày lịch sử kho dạng khoảng, không ép kiểu cột | `inventoryController.js:302-303` | S1-03 | Test kết quả giống trước (múi giờ VN) | `git revert` |
+| P2-02 | P1 | ✅ **Xong** 2026-12-08 — ~~Index `production_tasks(task_code)`~~ **bỏ, không làm barcode (D16)**; `inventory_transactions(created_at)` làm cùng P2-03 (D17) | migration mới | P0-00a | `EXPLAIN` dùng index trên dữ liệu đủ lớn | Migration đảo |
+| P2-03 | P1 | ✅ **Xong** 2026-12-08 (D17) — Lọc ngày lịch sử kho dạng khoảng, không ép kiểu cột | `inventoryController.js:302-303` | S1-03 | Test kết quả giống trước (múi giờ VN) | `git revert` |
 | P2-04 | P1 | Phân trang server cho đơn hàng, phiếu giao, phiếu thu, tồn kho, tái chế (mặc định 200) + web đọc trang | 5 controller + màn web tương ứng | Test danh sách | Có `limit/offset/has_more`; web vẫn lọc/tìm đúng | `git revert` |
 | P2-05 | P1 | Test luật phụ thuộc (`modules/` không `require` `extensions/`…) | `backend/tests/architecture.test.js` | — | Pass trên code hiện tại | Xóa file |
 | P2-06 | P1 | Một nguồn thông số: xóa `buildSpecKey` ở `src/specs.js`; web lấy định nghĩa thông số từ API | `src/specs.js`, API mới | — | grep không còn `SPEC_NAMES` gõ cứng ở web | `git revert` |

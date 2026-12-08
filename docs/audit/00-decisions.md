@@ -174,6 +174,16 @@
 - **Hệ quả:** P2-02 có hai phần. Phần index `production_tasks(task_code)` được đề xuất với lý do *"quét QR tra lô theo mã, gọi thường xuyên"* → **không còn lý do, BỎ**. Câu kiểm mã lô trùng trên PRD không cần chạy nữa. Phần `inventory_transactions(created_at)` **vẫn làm**, đi cùng P2-03 (lọc ngày lịch sử kho), không liên quan barcode.
 - **Không xóa code** tra lô theo mã (`/production/task-by-code/:code`) — vẫn nằm đó, đã áp phạm vi dữ liệu ở S1-21, để sau này làm nhãn thì dùng lại.
 
+### D17 — P2-03: lọc ngày lịch sử kho dạng khoảng + index `created_at`
+- **Ngày:** 2026-12-08. Plan `docs/ai/plans/2026-12-08-p2-03-loc-ngay-lich-su-kho.md`. Gộp luôn phần còn lại của P2-02.
+- **Hiện trạng đã sửa:** `inventoryController.js` lọc `(tr.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $n::date` — **ép kiểu cột** trước khi so nên Postgres không dùng được index, quét toàn bảng `inventory_transactions` (bảng lớn nhanh nhất). Là chỗ duy nhất trong code lọc kiểu này.
+- **Đã làm:** so **dạng khoảng** trên chính cột: `created_at >= 00:00 giờ VN ngày đầu` và `< 00:00 giờ VN ngày SAU ngày cuối`. Hai mốc là hàm dùng chung `vnDayStart` / `vnDayEnd` ở `core/lib/dates.js` (luật 10). Mục **48**: `idx_itx_created_at (created_at DESC)` — phục vụ cả lọc ngày lẫn `ORDER BY created_at DESC`.
+- **Kết quả giống hệt cũ** — có test khóa đúng các mốc sát nửa đêm giờ VN (23:59 hôm trước, 00:00, 23:30, 00:30 hôm sau = 17:30 UTC hôm trước).
+- **PHÁT HIỆN QUAN TRỌNG: Postgres ở máy dev đặt `TimeZone = Asia/Bangkok`** (cũng UTC+7). Nên code **quên** đổi giờ VN vẫn ra đúng trên máy này, và test qua API **không bắt được** — đã kiểm ngược: bỏ đổi giờ mà test API vẫn xanh. PRD có thể đặt UTC → lệch 7 tiếng. Đã thêm test chạy chính điều kiện lọc dưới `SET LOCAL TimeZone` = UTC / +07 / New York, kết quả phải y hệt; kiểm ngược lại thì bắt được.
+  **Hệ quả rộng hơn (chưa làm, để chủ dự án biết):** mọi test liên quan ngày giờ ở máy này đều có thể đang "xanh nhờ máy chủ cũng +07". Chỗ nào trong code dựa vào múi giờ máy chủ thay vì ghi rõ `'Asia/Ho_Chi_Minh'` thì trên PRD đặt UTC sẽ lệch, mà test không báo.
+- **Đã kiểm chứng:** 7 test `backend/tests/inventory.dateRange.test.js` (gồm EXPLAIN chứng minh điều kiện mới **dùng được index**, có đối chứng cách cũ không dùng được). `npm test` **424/424** xanh 2 lượt. Kiểm ngược: bỏ đổi giờ VN → đỏ; quên cộng 1 ngày ở mốc cuối → 4 đỏ.
+- **Rollback:** `git revert`; `DROP INDEX IF EXISTS idx_itx_created_at`.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
