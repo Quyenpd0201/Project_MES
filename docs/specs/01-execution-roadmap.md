@@ -147,7 +147,7 @@ Chỉ viết test, **không đổi code**. Nếu test lộ ra bug thì ghi lại
 | P2-12 | P2 | Chia bundle bằng `React.lazy`; nạp `xlsx` khi cần | `MesApp.jsx`, `src/modules/**` | — | File JS đầu < 600 KB | `git revert` |
 | P2-13 | P2 | Tách `MesApp.jsx` (màn Sản phẩm ra file riêng, chuyển vào `src/`) và `Production.jsx` | `MesApp.jsx`, `src/main.jsx`, `src/modules/production/Production.jsx` | P2-12 | Mỗi file ≤ 350 dòng; build OK; kiểm tay các màn | `git revert` |
 | P2-14 | P2 | Modal tự viết ở 15 file chuyển sang `Modal`/`useDialog` | các màn ở `docs/audit/09` G2 | P2-11 | Esc đóng được, cảnh báo khi có thay đổi chưa lưu | `git revert` |
-| P2-15 | P2 | Cache quyền theo `role_id` trong `requireAuth`, xóa cache khi lưu quyền | `core/requireAuth.js`, `roleController.js` | S1-14 | Test quyền pass; đổi quyền có hiệu lực ngay | `git revert` |
+| P2-15 | P2 | ✅ **Xong** 2026-12-08 (D24) — Cache quyền theo `role_id` trong `requireAuth`, xóa cache khi lưu quyền | `core/requireAuth.js`, `roleController.js` | S1-14 | Test quyền pass; đổi quyền có hiệu lực ngay | `git revert` |
 | P2-16 | P2 | ✅ **Xong** 2026-12-08 (D22) — Ẩn số điện thoại nhân viên khi không có `md_employees:view` | `masterData.route.js` | S1-14 | Test pass | `git revert` |
 | P2-17 | P2 | ✅ **Xong** 2026-12-08 (D23) — Whitelist loại tệp đính kèm, tải về dạng attachment | `productController.js:309-331` | — | Gửi `text/html` → 400 | `git revert` |
 

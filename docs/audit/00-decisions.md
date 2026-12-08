@@ -253,6 +253,17 @@
 - **Không đổi CSDL — không cần migrate.** Dữ liệu cũ không bị sửa; chỉ cách mở thay đổi.
 - **Chưa chạy thử giao diện thật** (app nối CSDL thật). Chủ dự án nên thử: mở một tệp ảnh/PDF (phải xem được như cũ) và một tệp Excel (giờ sẽ tải về thay vì mở).
 
+### D24 — P2-15: cache quyền theo vai trò, đổi quyền có hiệu lực NGAY ở mọi tiến trình
+- **Ngày:** 2026-12-08. Plan `docs/ai/plans/2026-12-08-p2-15-cache-quyen.md`.
+- **Hiện trạng đã sửa:** `requireAuth` chạy cho MỌI request đọc **toàn bộ** bảng `roles` (kèm jsonb quyền) rồi tính quyền kế thừa.
+- **Đã làm:** cache `role_id → quyền hiệu lực` trong `core/requireAuth.js`, gắn với **"dấu phiên bản" của bảng roles** = md5 trên (id, updated_at, is_deleted) mọi dòng, lấy **kèm câu truy vấn user sẵn có** → cache trúng thì bớt hẳn một lượt gọi CSDL. Dấu đổi → bỏ hết cache (vai trò kế thừa nhau).
+- **KHÔNG làm kiểu "xóa cache khi lưu quyền" như lộ trình ghi** — quyết định kỹ thuật tự chốt: cache nằm trong bộ nhớ **từng tiến trình**; repo chạy 1 tiến trình nhưng PRD do người khác deploy, **không biết chắc** có chạy nhiều tiến trình. Nếu có: thu hồi quyền ở tiến trình này, tiến trình khác vẫn cho dùng quyền cũ → lỗ bảo mật. Dấu phiên bản đúng trong mọi trường hợp, kể cả sửa thẳng CSDL.
+- **Không dùng `max(updated_at)` làm dấu:** hai giao dịch chồng nhau có thể commit lệch thứ tự thời gian → dấu không đổi dù dữ liệu đã đổi. md5 trên mọi dòng thì mọi thay đổi đã commit đều đổi dấu.
+- Quyền **riêng** của user (`users.permissions`) vẫn đọc mỗi request — không cache. Dấu phiên bản bị xóa khỏi `req.user` sau khi dùng.
+- **Đã kiểm chứng:** 6 test `backend/tests/auth.permCache.test.js`: cache trúng (5 request → tính 1 lần); thu hồi qua API → 403 ngay; **sửa thẳng CSDL (giả lập tiến trình khác lưu) → hiệu lực ngay**, cấp lại cũng ngay; sửa vai trò cha → con đổi theo ngay; xóa mềm vai trò cha → con mất quyền ngay; quyền riêng user hiệu lực ngay. Toàn bộ test quyền có sẵn không sửa vẫn xanh. `npm test` **467/467** sạch 2 lượt; build xanh.
+- **Kiểm ngược — suýt lại "lưới rỗng":** lần phá đầu (bỏ dòng làm mới cache) thì các test chống dữ liệu cũ **vẫn xanh** — vì phá kiểu đó vô tình **tắt hẳn cache** chứ không làm cache **giữ dữ liệu cũ**. Phá lại đúng kiểu (vẫn lưu, không bao giờ làm mới) → **4 test đỏ**. Bài học: phép phá phải tạo ra **đúng lỗi** cần bắt, không chỉ "làm khác đi".
+- **Không đổi CSDL — không cần migrate.**
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
