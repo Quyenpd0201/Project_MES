@@ -2643,12 +2643,12 @@ END $$;
 --     Danh sách đầy đủ + kiểm giá trị: backend/src/core/lib/settings.js (DEFS).
 INSERT INTO public.app_settings (key, value) VALUES
   ('vat_percent', '8'), ('urgent_days', '5'), ('priority_top', '5'), ('scrap_alert_percent', '5'),
-  ('schedule_lock_days', '3'), ('near_min_percent', '120'),
-  ('company_name', to_jsonb('CÔNG TY TNHH THƯƠNG MẠI SẢN XUẤT XNK BAO BÌ NGỌC AN THƯ'::text)),
-  ('company_tax', to_jsonb('0316748578'::text)),
-  ('company_address', to_jsonb('Số 8F3, Đường DD6, Khu Phố 4, P. Tân Hưng Thuận, Quận 12, TP.HCM'::text)),
-  ('company_phone', to_jsonb('0938 446 156'::text))
+  ('schedule_lock_days', '3'), ('near_min_percent', '120')
 ON CONFLICT (key) DO NOTHING;
+--     (P2-10, 2026-12-08: đã GỠ 4 dòng company_name/tax/address/phone khỏi đây — chúng ghi thông tin của
+--      khách hiện tại vào MỌI CSDL, kể cả CSDL mới của khách khác. CSDL đã chạy mục này từ 2026-10-21 vẫn
+--      GIỮ các dòng đã ghi (không xóa). Lưu ý: giá trị ghi ở đây từng KHÁC mặc định trong code — MST
+--      0316748578 / địa chỉ Quận 12 — nên PRD có thể đang in giá trị này; xem D25.)
 --  b) Kho: danh sách nhà máy thống nhất "Nhà máy thổi" / "Nhà máy cắt" (như Máy / Nhân viên).
 --     Kho đang ghi "Nhà máy 1/2/3" (giá trị cũ, không dùng cho phân quyền) → để trống (chủ dự án chốt).
 --     (2026-11-23) Đã bỏ UPDATE xóa nhà máy "Nhà máy 1/2/3" — đã chạy trên PRD, không chạy lại mỗi lần deploy.
@@ -3199,4 +3199,26 @@ DROP INDEX IF EXISTS public.idx_soi_sales_order;
 --   (Phần index production_tasks(task_code) của P2-02 ĐÃ BỎ — không làm barcode, xem D16.)
 --   Gỡ: DROP INDEX IF EXISTS public.idx_itx_created_at;
 CREATE INDEX IF NOT EXISTS idx_itx_created_at ON public.inventory_transactions (created_at DESC);
+-- ---------------------------------------------------------------------
+-- 49) GIỮ THÔNG TIN CÔNG TY CỦA CSDL ĐANG CHẠY khi bỏ giá trị gõ cứng khỏi code (P2-10 — 2026-12-08)
+--   Trước P2-10, thông tin công ty in trên phiếu có MẶC ĐỊNH gõ cứng trong core/lib/settings.js. Nay mặc
+--   định là RỖNG (lõi không biết khách là ai). CSDL chưa từng lưu các ô này ở "Cài đặt hệ thống" mà vẫn
+--   dựa vào mặc định cũ thì phiếu in sẽ MẤT tên công ty → chép giá trị cũ vào app_settings:
+--     • CHỈ khi CSDL đã có dữ liệu nghiệp vụ (đơn hàng / lệnh SX) — CSDL mới của khách khác KHÔNG nhận;
+--     • KHÔNG ghi đè giá trị admin đã sửa (ON CONFLICT DO NOTHING).
+--   Đây là DỮ LIỆU RIÊNG của khách hiện tại, cố ý để ở migration (không ở backend/src). Chạy lại vô hại.
+--   Gỡ: không cần — xóa dòng ở app_settings thì quay về mặc định rỗng.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.sales_orders) OR EXISTS (SELECT 1 FROM public.production_orders) THEN
+    INSERT INTO public.app_settings (key, value) VALUES
+      ('company_name',    to_jsonb('CÔNG TY TNHH THƯƠNG MẠI SẢN XUẤT XNK BAO BÌ NGỌC AN THƯ'::text)),
+      ('company_tax',     to_jsonb('0318115683'::text)),
+      ('company_address', to_jsonb('119/1 Đường Đỗ Mười,Tổ 4,Khu Phố 1, Phường Thới An, Thành phố Hồ Chí Minh, Việt Nam'::text)),
+      ('company_phone',   to_jsonb('035 909 2252 - 0911115986'::text)),
+      ('company_bank',    to_jsonb('938381486  Ngân Hàng TMCP Quân Đội (MB Bank) - CN Phú Nhuận'::text)),
+      ('company_email',   to_jsonb('baobingocanthu1991@gmail.com'::text))
+    ON CONFLICT (key) DO NOTHING;
+  END IF;
+END $$;
 -- ---------------------------------------------------------------------

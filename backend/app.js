@@ -24,8 +24,10 @@ app.use(helmet());
 // Nén gzip mọi phản hồi (JSON danh sách giảm ~90% dung lượng — quan trọng khi xưởng dùng 4G)
 app.use(compression());
 
-// ── CORS — chỉ cho phép từ frontend dev (localhost:5173) ──────────────────────
-const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:4173,https://procject-mes.vercel.app')
+// ── CORS — tên miền frontend lấy từ biến môi trường CORS_ORIGINS (render.yaml khai báo, đặt trên dashboard).
+// P2-10: mặc định CHỈ còn localhost cho máy dev — không gõ cứng tên miền của khách. Môi trường thật PHẢI
+// đặt CORS_ORIGINS (vd "https://mes.ten-khach.vn,https://ten-app.vercel.app"), nếu không web bị chặn.
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:4173')
   .split(',').map((o) => o.trim());
 
 app.use(cors({

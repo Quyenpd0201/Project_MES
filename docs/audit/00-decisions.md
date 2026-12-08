@@ -264,6 +264,19 @@
 - **Kiểm ngược — suýt lại "lưới rỗng":** lần phá đầu (bỏ dòng làm mới cache) thì các test chống dữ liệu cũ **vẫn xanh** — vì phá kiểu đó vô tình **tắt hẳn cache** chứ không làm cache **giữ dữ liệu cũ**. Phá lại đúng kiểu (vẫn lưu, không bao giờ làm mới) → **4 test đỏ**. Bài học: phép phá phải tạo ra **đúng lỗi** cần bắt, không chỉ "làm khác đi".
 - **Không đổi CSDL — không cần migrate.**
 
+### D25 — P2-10: bỏ thông tin công ty / tên miền riêng khách khỏi code
+- **Ngày:** 2026-12-08. Làm thẳng theo lộ trình (chủ dự án bảo "làm tiếp P2-10").
+- **Nghiệm thu đạt:** `backend/src` và `backend/app.js` không còn tên công ty, MST, địa chỉ, SĐT, tài khoản ngân hàng, email, tên miền của khách (có test quét).
+- **Đã làm:**
+  1. `core/lib/settings.js`: mặc định 6 ô thông tin công ty → **rỗng** (điền ở "Cài đặt hệ thống" khi triển khai). Web `src/appSettings.js` cũng rỗng.
+  2. `backend/app.js` CORS: mặc định **chỉ còn localhost** (máy dev); bỏ `procject-mes.vercel.app`. Môi trường thật lấy từ biến `CORS_ORIGINS` — `render.yaml` đã khai báo; hướng dẫn máy chủ ghi PRD dùng `mes.ngocanthu.vn` vốn **không có** trong mặc định cũ → PRD chắc chắn đã đặt biến này.
+  3. Migration mục 25 (chạy mỗi lần deploy từ 2026-10-21) **gỡ 4 dòng ghi sẵn** company_name/tax/address/phone — trước đây chúng ghi thông tin của khách hiện tại vào **mọi** CSDL, kể cả CSDL mới của khách khác. CSDL đã chạy mục 25 **vẫn giữ** các dòng đã ghi.
+  4. Migration **mục 49** (mới): chép giá trị mặc định cũ của code vào `app_settings` — **chỉ khi CSDL đã có dữ liệu nghiệp vụ** (đơn hàng / lệnh SX), **không ghi đè** giá trị đã có. Trên PRD thực chất chỉ bổ sung `company_bank`, `company_email` (2 ô mục 25 chưa từng ghi) → phiếu in **không đổi**. Dữ liệu riêng khách cố ý để ở migration, không ở `backend/src`.
+- **PHÁT HIỆN — CẦN CHỦ DỰ ÁN KIỂM:** mục 25 từng ghi sẵn **MST `0316748578` và địa chỉ "Số 8F3, Đường DD6, … Quận 12"** — **KHÁC** mặc định trong code (`0318115683`, "119/1 Đường Đỗ Mười … Thới An"). Vì mục 25 không ghi đè và chạy từ 2026-10-21, **PRD nhiều khả năng đang IN MST và địa chỉ CŨ (Quận 12) trên phiếu**, trừ khi admin đã tự sửa ở "Cài đặt hệ thống". Mặc định trong code (bản mới) chưa từng được dùng cho 4 ô đó trên PRD. Bản này **không đổi** giá trị nào trên PRD — chỉ chủ dự án biết bản nào đúng: mở "Cài đặt hệ thống" → nhóm "Công ty (in trên phiếu)" để xem và sửa.
+- **Ngoài phạm vi (web, chưa làm):** logo `/logo.svg` + chữ "Ngọc An Thư" ở `src/components.jsx`, "Bao Bì Ngọc An Thư" ở `src/Login.jsx` — đổi thương hiệu theo khách là việc riêng (giai đoạn 4).
+- **Đã kiểm chứng:** 6 test `backend/tests/settings.neutral.test.js` (DB riêng): quét mã nguồn; DEFS rỗng; CSDL mới → ô trống; CSDL đã có dữ liệu → mục 49 chép giá trị (phiếu không mất tên); admin đã sửa → không ghi đè; CORS mặc định không tin tên miền khách. Kiểm ngược: bỏ điều kiện "đã có dữ liệu" → CSDL mới bị gán thông tin khách → đỏ. `npm test` **473/473** sạch 2 lượt; build xanh.
+- **Có thay đổi CSDL (mục 49, chỉ thêm dòng thiếu, không ghi đè) → khi deploy chạy `npm run migrate`.**
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
