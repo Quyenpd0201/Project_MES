@@ -277,6 +277,14 @@
 - **Đã kiểm chứng:** 6 test `backend/tests/settings.neutral.test.js` (DB riêng): quét mã nguồn; DEFS rỗng; CSDL mới → ô trống; CSDL đã có dữ liệu → mục 49 chép giá trị (phiếu không mất tên); admin đã sửa → không ghi đè; CORS mặc định không tin tên miền khách. Kiểm ngược: bỏ điều kiện "đã có dữ liệu" → CSDL mới bị gán thông tin khách → đỏ. `npm test` **473/473** sạch 2 lượt; build xanh.
 - **Có thay đổi CSDL (mục 49, chỉ thêm dòng thiếu, không ghi đè) → khi deploy chạy `npm run migrate`.**
 
+### D26 — P2-04 (phân trang server): TẠM HOÃN, chờ số liệu PRD
+- **Ngày:** 2026-12-08. **Chủ dự án chốt: tạm hoãn**, chờ số dòng thật trên PRD (câu thống kê P0-00a, `docs/audit/08-hieu-nang.md` §6) rồi mới quyết.
+- **Vì sao không làm theo đúng chữ lộ trình ("mặc định 200 dòng") — khảo sát 2026-12-08:**
+  1. `DataTable` dùng chung (`src/components.jsx`) **lọc + tìm + chia trang ở trình duyệt trên TOÀN BỘ dòng**: lọc theo cột (text không dấu / select / date), ô lọc "select" dựng lựa chọn từ toàn bộ dòng. Máy chủ chỉ trả 200 → tìm đơn cũ báo **không thấy** dù có, ô lọc **thiếu lựa chọn** — **không có lỗi nào hiện ra**.
+  2. **Ba chỗ cần TOÀN BỘ dữ liệu**, sẽ sai âm thầm nếu bị cắt: `Deliveries.jsx:266` (`inventory.list()` lấy cột tồn — SP thứ 201 trở đi hiện tồn trống); `Receivables.jsx:291` (`paymentReceipts.list()` xuất Excel thanh toán — thiếu dòng); màn tồn kho `Inventory.jsx` (gom nhóm, cộng tổng theo lô — tổng sai).
+  3. **Hiệu năng hiện chưa phải vấn đề**: audit 08 đo mọi truy vấn < 5 ms; phiếu giao ở máy dev 96 dòng. 5 API (đơn hàng, phiếu giao, phiếu thu, tồn kho, tái chế) đều **chưa** phân trang; chỉ lịch sử kho có sẵn `limit/offset/has_more`.
+- **Khi làm lại, hai hướng đã cân nhắc:** (a) chỉ làm phần nền — máy chủ hỗ trợ `limit/offset/has_more` khi được hỏi, MẶC ĐỊNH vẫn trả hết (không màn nào đổi); (b) làm đầy đủ — chuyển lọc từng cột của 5 màn (kể cả tìm không dấu) sang máy chủ, sửa 3 chỗ cần toàn bộ dữ liệu, rồi mới bật mặc định 200 — lớn, rủi ro cao, cần plan riêng.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
