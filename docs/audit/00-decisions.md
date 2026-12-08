@@ -231,6 +231,16 @@
 - **KHÔNG kiểm được bằng máy:** chạy thử giao diện thật (app nối CSDL thật). Phần ẩn menu chỉ kiểm qua build + test tĩnh. **Chủ dự án nên thử:** Cài đặt hệ thống → "Bật module Tái chế nhựa" đặt 0 → tải lại trang → menu "Quản lý tái chế" biến mất; đặt 1 → hiện lại.
 - **Không đổi CSDL** (khóa chưa có dòng thì lấy mặc định 1) — không cần migrate.
 
+### D22 — P2-16: ẩn số điện thoại nhân viên khi không có quyền xem danh mục Nhân viên
+- **Ngày:** 2026-12-08. Làm thẳng (việc nhỏ, rõ, theo đúng lộ trình).
+- **Hiện trạng đã sửa:** danh mục nhân viên **đọc để mở** (dropdown phân công, app mobile) nên ai đăng nhập cũng lấy được danh sách **kèm số điện thoại**.
+- **HAI đường lộ, bịt cả hai:**
+  1. **Trường trả về** — `hideEmployeePhone` (`core/lib/visibility.js`, cùng kiểu `hideCustomerContact` sẵn có) đặt `phone = null` khi không có `md_employees:view` (admin luôn được).
+  2. **Tìm kiếm** — `phone` nằm trong cột tìm kiếm: chỉ ẩn trường trả về thì vẫn **dò ra số máy** bằng `?q=0909…` hay `?phone=0909…` rồi xem ai hiện ra. Thêm tùy chọn `hiddenSearchCols(req)` vào `core/genericCrud.js` (mặc định không ẩn gì → danh mục khác không đổi) để bỏ `phone` khỏi cả `?q` lẫn `?phone` với người không có quyền.
+- Danh sách nhân viên **vẫn đọc được** với mọi người (không chặn oan dropdown); tìm theo tên vẫn được; người có quyền tìm theo SĐT vẫn như cũ.
+- **Đã kiểm chứng:** 5 test `backend/tests/employees.phone-hidden.test.js` (RED trước 3 đỏ), gồm test **không có tín hiệu để dò**: `?phone=<số đúng>` và `?phone=<số bịa>` phải cho cùng kết quả. Kiểm ngược từng lớp: bỏ chặn tìm kiếm → 2 đỏ; bỏ ẩn trường → 1 đỏ.
+- **Lỗ CÙNG LOẠI ở KHÁCH HÀNG — đã sửa luôn (chủ dự án bảo 2026-12-08):** khách đã ẩn trường liên hệ khi trả về (`hideCustomerContact`) nhưng `phone` vẫn nằm trong cột tìm kiếm khách → người xem đơn mà không có quyền liên hệ **dò được SĐT khách** bằng `?q=` / `?phone=`. Sửa bằng đúng cơ chế `hiddenSearchCols` (`customerHiddenSearchCols` bỏ mọi trường liên hệ khỏi tìm kiếm). 4 test `backend/tests/customers.phone-search.test.js` (RED trước 2 đỏ, xác nhận lỗ có thật); kiểm ngược bỏ phần chặn → 2 đỏ.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
