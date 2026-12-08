@@ -94,11 +94,11 @@ Mục tiêu: **khóa hành vi hiện tại bằng test** trước khi động v�
 | ID | Mức | Task | File bị tác động | Tiên quyết | Nghiệm thu | Rollback |
 |---|---|---|---|---|---|---|
 | S1-01 | P0 | Quyết định cách lưu test: sửa `.gitignore` để commit `backend/tests/` | `.gitignore`, `backend/tests/**` | Chủ dự án đồng ý (hiện `.gitignore` cố ý bỏ `*.test.js`) | `git ls-files backend/tests` có đủ file | `git revert` |
-| S1-02 | P0 | Thêm script `"test": "node --test --test-concurrency=1 tests/*.test.js"` | `backend/package.json` | — | `npm test` chạy được | `git revert` |
-| S1-03 | P0 | DB test sạch mỗi lần chạy: tạo DB `mes_test_*` mới (hoặc drop rồi tạo lại) trong `prepareTestDb` | `backend/tests/helpers/db.js` | S1-02 | 2 lần chạy liên tiếp cho cùng kết quả; hết lỗi trùng mã (`nvl.flag`, `rolls.codes`) | `git revert` |
+| S1-02 | P0 | ✅ **Xong** (đối chiếu 2026-12-08: `npm test` chạy `scripts/run-tests.js` với `--test-concurrency=1`) — Thêm script `"test": "node --test --test-concurrency=1 tests/*.test.js"` | `backend/package.json` | — | `npm test` chạy được | `git revert` |
+| S1-03 | P0 | ✅ **Xong** (đối chiếu 2026-12-08: `scripts/reset-test-db.js` tạo lại DB `mes_test_*` mỗi lần chạy) — DB test sạch mỗi lần chạy: tạo DB `mes_test_*` mới (hoặc drop rồi tạo lại) trong `prepareTestDb` | `backend/tests/helpers/db.js` | S1-02 | 2 lần chạy liên tiếp cho cùng kết quả; hết lỗi trùng mã (`nvl.flag`, `rolls.codes`) | `git revert` |
 | S1-04 | P0 | Tách test HR khỏi `main`: chuyển sang nhánh `mobile-hr` hoặc đánh dấu `skip` có lý do | `backend/tests/hr.*`, `employees.pin-hidden.test.js` | Chờ Q5 | `main` không còn lỗi do thiếu module HR | `git revert` |
-| S1-05 | P1 | Cập nhật 7 test lạc hậu cho khớp code hiện tại (câu báo lỗi NVL, tên công ty) | `nvl.gate.run.api.test.js`, `nvl.gate.output.api.test.js`, `nvl.review1.api.test.js`, `deliveries.notes.schema.test.js` | Chủ dự án xác nhận câu báo lỗi mới là đúng | `npm test` = **0 lỗi** trên `main` | `git revert` |
-| S1-06 | P2 | Chuyển hoặc xóa script test lẻ `backend/test_*.js` | `backend/test_*.js` | S1-02 | Không còn script test ở gốc `backend/` | `git revert` |
+| S1-05 | P1 | ✅ **Xong** (đối chiếu 2026-12-08: cả bộ 411/411 xanh — không còn test lạc hậu) — Cập nhật 7 test lạc hậu cho khớp code hiện tại (câu báo lỗi NVL, tên công ty) | `nvl.gate.run.api.test.js`, `nvl.gate.output.api.test.js`, `nvl.review1.api.test.js`, `deliveries.notes.schema.test.js` | Chủ dự án xác nhận câu báo lỗi mới là đúng | `npm test` = **0 lỗi** trên `main` | `git revert` |
+| S1-06 | P2 | ✅ **Xong** (đối chiếu 2026-12-08: đã xóa `test-sql.js`, `test-sql2.js` (không trong git, không ai gọi)) — Chuyển hoặc xóa script test lẻ `backend/test_*.js` | `backend/test_*.js` | S1-02 | Không còn script test ở gốc `backend/` | `git revert` |
 
 ### 1B. Test khóa chặt các luồng nhạy cảm
 
@@ -106,14 +106,14 @@ Chỉ viết test, **không đổi code**. Nếu test lộ ra bug thì ghi lại
 
 | ID | Mức | Task | File bị tác động | Tiên quyết | Nghiệm thu | Rollback |
 |---|---|---|---|---|---|---|
-| S1-10 | P0 | Test chốt lệnh: đóng (3 lý do), hủy đóng, chặn ngoài khung ngày, chặn khi còn dòng đang chạy, hao hụt vượt ngưỡng cần `approve_material_loss`, 403 khi thiếu `close_period` cho cả 10 API | `backend/tests/closing.*.test.js` (mới) | S1-03 | Mỗi nhánh trong `closingController.js` có ít nhất 1 test; pass | Xóa file test |
-| S1-11 | P0 | Test `recomputeOrder` tôn trọng `close_reason` (lệnh/đơn đóng tay không bị tự đổi trạng thái) | `backend/tests/closing.status.test.js` | S1-03 | Pass | Xóa file |
-| S1-12 | P0 | Test tiền: phân bổ FIFO, nợ đầu kỳ, trả trước tự trừ khi giao, hủy/đổi ngày phiếu thu → phân bổ lại, `receivableTotals` khớp Dashboard và Báo cáo giám đốc | `backend/tests/receivables.*.test.js` | S1-03 | Pass; có ít nhất 1 test đối chiếu 3 màn cùng một số | Xóa file |
-| S1-13 | P0 | Test ẩn tiền: user không `view_amounts` gọi đơn hàng, phiếu giao, dashboard, báo cáo giám đốc, công nợ → không có trường tiền | `backend/tests/money.visibility.test.js` | S1-03 | Pass | Xóa file |
-| S1-14 | P0 | Test phân quyền toàn bộ route ghi: duyệt danh sách route, user không quyền → 403 | `backend/tests/authz.routes.test.js` | S1-03 | Mọi route ghi trong `docs/audit/06` §2.1 được phủ | Xóa file |
-| S1-15 | P0 | Test phạm vi dữ liệu **ghi nhận hiện trạng**: user phạm vi "Nhà máy thổi" gọi chi tiết LSX của nhà máy cắt. Test ghi rõ hành vi hiện tại (đang xem được) | `backend/tests/datascope.test.js` | S1-03 | Test chạy, có chú thích "đổi khi làm S1-20" | Xóa file |
-| S1-16 | P1 | Test giao hàng: giao → trừ kho → trạng thái đơn; trả hàng → nhập lại kho, trừ công nợ; đơn đã đóng thì chặn giao | `backend/tests/deliveries.flow.test.js` | S1-03 | Pass | Xóa file |
-| S1-17 | P1 | Test chạy đồng thời cho đóng lệnh và tạo phiếu trả NVL cùng lúc (theo mẫu `nvl.request.race.test.js`) | `backend/tests/closing.race.test.js` | S1-10 | Không deadlock, không lệch kho | Xóa file |
+| S1-10 | P0 | ✅ **Xong** (đối chiếu 2026-12-08: `closing.api.test.js`) — Test chốt lệnh: đóng (3 lý do), hủy đóng, chặn ngoài khung ngày, chặn khi còn dòng đang chạy, hao hụt vượt ngưỡng cần `approve_material_loss`, 403 khi thiếu `close_period` cho cả 10 API | `backend/tests/closing.*.test.js` (mới) | S1-03 | Mỗi nhánh trong `closingController.js` có ít nhất 1 test; pass | Xóa file test |
+| S1-11 | P0 | ✅ **Xong** (đối chiếu 2026-12-08: `closing.status.test.js`) — Test `recomputeOrder` tôn trọng `close_reason` (lệnh/đơn đóng tay không bị tự đổi trạng thái) | `backend/tests/closing.status.test.js` | S1-03 | Pass | Xóa file |
+| S1-12 | P0 | ✅ **Xong** (đối chiếu 2026-12-08: `receivables.totals.api.test.js`) — Test tiền: phân bổ FIFO, nợ đầu kỳ, trả trước tự trừ khi giao, hủy/đổi ngày phiếu thu → phân bổ lại, `receivableTotals` khớp Dashboard và Báo cáo giám đốc | `backend/tests/receivables.*.test.js` | S1-03 | Pass; có ít nhất 1 test đối chiếu 3 màn cùng một số | Xóa file |
+| S1-13 | P0 | ✅ **Xong** (đối chiếu 2026-12-08: `money.visibility.test.js`) — Test ẩn tiền: user không `view_amounts` gọi đơn hàng, phiếu giao, dashboard, báo cáo giám đốc, công nợ → không có trường tiền | `backend/tests/money.visibility.test.js` | S1-03 | Pass | Xóa file |
+| S1-14 | P0 | ✅ **Xong** (đối chiếu 2026-12-08: `authz.routes.test.js`) — Test phân quyền toàn bộ route ghi: duyệt danh sách route, user không quyền → 403 | `backend/tests/authz.routes.test.js` | S1-03 | Mọi route ghi trong `docs/audit/06` §2.1 được phủ | Xóa file |
+| S1-15 | P0 | ✅ **Xong** (đối chiếu 2026-12-08: `datascope.test.js` (đã đổi theo S1-20/S1-21)) — Test phạm vi dữ liệu **ghi nhận hiện trạng**: user phạm vi "Nhà máy thổi" gọi chi tiết LSX của nhà máy cắt. Test ghi rõ hành vi hiện tại (đang xem được) | `backend/tests/datascope.test.js` | S1-03 | Test chạy, có chú thích "đổi khi làm S1-20" | Xóa file |
+| S1-16 | P1 | ✅ **Xong** (đối chiếu 2026-12-08: `deliveries.flow.test.js`) — Test giao hàng: giao → trừ kho → trạng thái đơn; trả hàng → nhập lại kho, trừ công nợ; đơn đã đóng thì chặn giao | `backend/tests/deliveries.flow.test.js` | S1-03 | Pass | Xóa file |
+| S1-17 | P1 | ✅ **Xong** (đối chiếu 2026-12-08: `closing.race.test.js` (sửa lại theo D14, chạy riêng 20 lượt 0 đỏ)) — Test chạy đồng thời cho đóng lệnh và tạo phiếu trả NVL cùng lúc (theo mẫu `nvl.request.race.test.js`) | `backend/tests/closing.race.test.js` | S1-10 | Không deadlock, không lệch kho | Xóa file |
 
 ### 1C. Xử lý rủi ro P0 (sau khi đã có test ở 1B)
 
