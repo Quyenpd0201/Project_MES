@@ -184,6 +184,19 @@
 - **Đã kiểm chứng:** 7 test `backend/tests/inventory.dateRange.test.js` (gồm EXPLAIN chứng minh điều kiện mới **dùng được index**, có đối chứng cách cũ không dùng được). `npm test` **424/424** xanh 2 lượt. Kiểm ngược: bỏ đổi giờ VN → đỏ; quên cộng 1 ngày ở mốc cuối → 4 đỏ.
 - **Rollback:** `git revert`; `DROP INDEX IF EXISTS idx_itx_created_at`.
 
+### D18 — P2-05: test luật phụ thuộc giữa các tầng
+- **Ngày:** 2026-12-08. Test `backend/tests/architecture.test.js` — chỉ đọc mã nguồn, không cần DB. Quét `require` / `import` / `import()` ở cả backend (`backend/src`) và web (`src`).
+- **Luật kiểm** (đúng nguyên văn `docs/specs/00-target-architecture.md` §2, không đặt thêm): `core/` không gọi `modules/` / `extensions/`; `modules/` không `require` `extensions/`; `modules/` không gọi thẳng module khác. File gốc (`routes.js`, màn khung web) là nơi lắp ráp, được gọi module.
+- **Code hiện tại vi phạm 5 chỗ — ghi thành "NỢ ĐÃ BIẾT" kèm lý do, KHÔNG sửa vội trong P2-05** (nghiệm thu là "pass trên code hiện tại"):
+  1–2. **`core/requireAuth.js` → `modules/auth`** (authController, roleController): cửa xác thực của **mọi API** dùng `decodeToken` / `isSessionActive` / `calculateEffectivePermissions` nằm trong controller của auth. **Đây là vi phạm luật cứng duy nhất** (core gọi lên). Sửa = dời các hàm đó xuống `core/` — **chạm bảo mật, cần plan riêng.**
+  3. `modules/inventory` → `modules/production/materialGate` — nên dời `materialGate` xuống `core/lib`.
+  4. `modules/masterData/masterData.route.js` → `productionController` — xem lại khi tách ở P2-07.
+  5. Web: `modules/sales/Orders.jsx` → `modules/production/closing.jsx` — `closing.jsx` là phần dùng chung Sản xuất + Kinh doanh, nên dời ra chỗ dùng chung.
+- **Test đỏ khi:** (a) có vi phạm MỚI ngoài danh sách nợ; (b) một mục nợ đã được sửa mà chưa xóa khỏi danh sách — để danh sách luôn đúng sự thật (sẽ nhắc khi tách code ở P2-07). Câu báo lỗi dặn **đừng thêm vào danh sách nợ trừ khi đã hỏi chủ dự án**.
+- **Có test riêng cho CHÍNH BỘ QUÉT** (đủ kiểu import, thấy được >50 cạnh modules→core thật) — vì kiểm ngược đã chứng minh: khi bộ quét hỏng, test "không có vi phạm mới" **vẫn XANH** (không thấy gì thì không thấy vi phạm) — đúng họ "lưới rỗng", lần thứ 5. Chỉ test tự kiểm bộ quét bắt được.
+- **Đã kiểm chứng:** 5 test; `npm test` **429/429** xanh 2 lượt. Kiểm ngược 3 kiểu: thêm vi phạm mới (core → sales) → đỏ; "sửa" một mục nợ → đỏ (danh sách sai sự thật); làm hỏng bộ quét → 3 test đỏ.
+- **LƯU Ý:** file test nằm trong `backend/tests/` nên theo D3 / `.gitignore` **chỉ ở máy này, không lên GitHub** — lưới chặn cho P2-07 chỉ chạy trên máy này.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
