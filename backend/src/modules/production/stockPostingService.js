@@ -2,14 +2,13 @@
 // P2-07 (2026-12-08): tách ra từ productionController.js, CHỈ DỜI code, không sửa.
 // productionController.js giữ vai trò mặt tiền, xuất lại đúng các tên cũ.
 const db = require('../../core/db');
-const { buildSpecKey, legacyAttrs, specsFromBody, cleanSpecs, specValuesLabel } = require('../../core/lib/specs');
-const { upUnit } = require('../../core/lib/units');
+const { buildSpecKey, specValuesLabel } = require('../../core/lib/specs');
 // S1-21: chốt chặn phạm vi dữ liệu cho các đường đọc theo một lệnh — MỘT định nghĩa (luật 10).
-const { denyOutOfScope, poScopeCond } = require('../../core/lib/scopeGuard');
-const { applyStock, stockErrorResponse, whOutboundOkSql, whInboundOkSql } = require('../../core/lib/stock');
+const { denyOutOfScope } = require('../../core/lib/scopeGuard');
+const { applyStock, whOutboundOkSql, whInboundOkSql } = require('../../core/lib/stock');
 const rollsLib = require('../../core/lib/rolls');
 const { allocRollCode } = rollsLib;
-const { currentUser, userName } = require('../../core/requestContext');
+const hooks = require('../../core/hooks');   // P2-08: điểm mở rộng — lõi KHÔNG require extensions/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // NN-2: id lệnh không phải UUID → 404 (như /finish), không để Postgres ném lỗi 500
 const notUuid = (res, id) => (UUID_RE.test(String(id || '')) ? false : (res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' }), true));
@@ -81,124 +80,11 @@ function specLabel(specs) {
 async function postTaskStock(client, po, task, finishLots = []) {
   const q = Number(task.actual_qty);
   if (!(q > 0)) throw new Error(`Lần ${task.task_code} (${task.stage}): chưa có SL thực để nhập kho.`);
-  const specs = po.specs || {};
-  const btpLoc = await locOf(client, 'BTP');
-  // Dòng cũ (tạo trước khi có tồn theo cuộn) chưa có mã cuộn → cấp ngay trước khi ghi kho, để cuộn luôn có mã
-  if (!task.roll_code && rollsLib.STAGE_NO[task.stage]) {
-    task.roll_code = await allocRollCode(client, po.id, task.stage);
-    await client.query(`UPDATE production_tasks SET roll_code = $2 WHERE id = $1`, [task.id, task.roll_code]);
-  }
-
-  if (task.stage === 'Thổi') {
-    if (!btpLoc) throw new Error('Chưa có kho Bán thành phẩm (BTP) để nhập cuộn — vui lòng tạo kho trước.');
-    // Sản phẩm đầu ra của dòng Thổi (ô chọn trên màn phân công; mặc định = cuộn cấu hình / SP lệnh nếu lệnh là BTP).
-    const outProduct = await resolveBlowOutput(client, po, task);
-    await applyStock(client, {
-      product_id: outProduct, location_id: btpLoc, delta: q, unit: 'kg',
-      specs, lot_code: po.order_code, prod_order_id: po.id, clampZero: false,
-      trx_type: 'Nhập', ref_code: po.order_code, note: `Nhập cuộn — Thổi (LSX ${po.order_code})`,
-    });
-    // TỒN THEO CUỘN: 1 dòng Thổi = 1 cuộn con trong lô (dòng cũ chưa có mã → không tạo cuộn)
-    await rollsLib.addRoll(client, { product_id: outProduct, location_id: btpLoc, spec_key: buildSpecKey(specs), lot_code: po.order_code },
-      { roll_code: task.roll_code, stage: 1, qty: q, specs, task_code: task.task_code });
-    await client.query(`UPDATE production_tasks SET posted_location_id = $2 WHERE id = $1`, [task.id, btpLoc]); // K-10
-    return q;
-  }
-
-  if (task.stage === 'Cắt') {
-    const tpLoc = await locOf(client, 'TP');
-    if (!tpLoc) throw new Error('Chưa có kho Thành phẩm (TP) để nhập bao bì — vui lòng tạo kho trước.');
-    if (!btpLoc) throw new Error('Chưa có kho Bán thành phẩm (BTP) để trừ cuộn — vui lòng tạo kho trước.');
-    const rollId = await resolveCutRollProduct(client, po); // cuộn cần trừ = SP đầu ra của dòng Thổi trong lệnh
-    const cutOutput = task.output_product_id || po.product_id; // bao bì đầu ra (ô chọn; mặc định = SP lệnh)
-    if (upUnit(po.unit) !== 'KG') throw new Error(`Đơn vị sản phẩm "${po.product_code}" là "${po.unit}" — công đoạn Cắt chỉ hỗ trợ đơn vị kg.`);
-
-    const specKey = buildSpecKey(specs);
-    // Các lô cuộn khả dụng ở BTP, khớp 100% thông số; ưu tiên lô của chính lệnh rồi FIFO. Khóa để chống cắt song song.
-    const lots = (await client.query(`
-      SELECT s.id, s.location_id, s.lot_code, s.quantity, s.specs
-      FROM inventory_stock s
-      JOIN locations l  ON l.id = s.location_id
-      JOIN warehouses w ON w.id = l.warehouse_id
-      WHERE s.product_id = $1 AND s.spec_key = $2 AND w.warehouse_type = 'BTP' AND s.quantity > 0
-        AND ${whOutboundOkSql('w', 'l')}
-      ORDER BY (s.lot_code = $3) DESC, s.created_at ASC
-      FOR UPDATE OF s`, [rollId, specKey, po.order_code])).rows;
-    const total = lots.reduce((s, r) => s + Number(r.quantity), 0);
-    // Q4 / S1-24 — THIẾU CUỘN VẪN CHO CẮT, NHƯNG PHẢI GHI NGOẠI LỆ (chủ dự án chốt 2026-12-03).
-    //
-    // Vì sao cho phép: xưởng phải chạy được (sai số cân, cuộn nhập sau...). Nhưng hệ quả là phần
-    // thiếu được nhập thành bao bì mà KHÔNG có cuộn nào bị trừ — tồn kho và giá thành lệch đúng
-    // bằng số đó. Trước đây chỗ này chỉ `console.warn`, tức vết MẤT khi khởi động lại máy chủ và
-    // không ai tra được. Nay ghi thành dòng trong production_cut_exceptions.
-    //
-    // Ghi bằng CHÍNH `client` của lần nhập kho này (cùng transaction): nhập kho thành công thì
-    // chắc chắn có vết; nhập kho lỗi và rollback thì không để lại vết rác.
-    if (total < q - 1e-6) {
-      const u = currentUser();
-      await client.query(`
-        INSERT INTO production_cut_exceptions
-          (production_order_id, task_id, roll_product_id, output_product_id, spec_key, specs, unit,
-           required_qty, available_qty, shortage_qty, created_by, created_by_name)
-        VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12)`,
-      [po.id, task.id || null, rollId, cutOutput || null, specKey, JSON.stringify(specs || {}),
-        upUnit(po.unit) || null, q, total, q - total, u?.id || null, userName(u)]);
-    }
-
-    const finishSet = new Set((finishLots || []).map(String));
-    let need = q;
-    for (const lot of lots) {
-      const avail = Number(lot.quantity);
-      const take = Math.min(avail, Math.max(need, 0));
-      const marked = finishSet.has(lot.lot_code);
-      const writeOff = marked ? avail - take : 0; // phần dư xóa do "đã hết cuộn"
-      if (take <= 1e-6 && writeOff <= 1e-6) { if (need <= 1e-6) continue; else continue; }
-      // TỒN THEO CUỘN: applyStock tự trừ cuộn của lô (001→n; "đã hết cuộn" → phần dư làm mọi cuộn về 0) và báo lại cuộn nào
-      const usedTake = [], usedOff = [];
-      if (take > 0) {
-        await applyStock(client, {
-          rolls_used: usedTake,
-          product_id: rollId, location_id: lot.location_id, delta: -take, unit: 'kg',
-          specs: lot.specs || specs, spec_key: specKey, lot_code: lot.lot_code, prod_order_id: po.id,
-          clampZero: true, trx_type: 'Xuất', ref_code: po.order_code,
-          note: `Trừ cuộn để cắt (LSX ${po.order_code}, lô ${lot.lot_code})`,
-        });
-      }
-      if (writeOff > 1e-6) {
-        await applyStock(client, {
-          rolls_used: usedOff,
-          product_id: rollId, location_id: lot.location_id, delta: -writeOff, unit: 'kg',
-          specs: lot.specs || specs, spec_key: specKey, lot_code: lot.lot_code, prod_order_id: po.id,
-          clampZero: true, trx_type: 'Điều chỉnh', ref_code: po.order_code,
-          note: `Hao hụt cắt — ${task.task_code} (lô ${lot.lot_code})`,
-        });
-      }
-      // 1 dòng usage / cuộn bị trừ (+ 1 dòng roll_code NULL cho phần "Không rõ cuộn") → hủy hoàn thành hoàn đúng cuộn
-      for (const u of rollsLib.splitUsage(take, writeOff, usedTake, usedOff)) {
-        await client.query(
-          `INSERT INTO production_roll_usage
-             (production_order_id, task_code, roll_product_id, location_id, lot_code, spec_key, specs, qty_used, qty_written_off, roll_code)
-           VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10)`,
-          [po.id, task.task_code, rollId, lot.location_id, lot.lot_code, specKey,
-           JSON.stringify(lot.specs || specs), u.used, u.off, u.roll_code]);
-      }
-      need -= take;
-    }
-
-    // Nhập bao bì (sản phẩm đầu ra của dòng Cắt; mặc định = SP của lệnh) vào TP
-    await applyStock(client, {
-      product_id: cutOutput, location_id: tpLoc, delta: q, unit: 'kg',
-      specs, lot_code: po.order_code, prod_order_id: po.id, clampZero: false,
-      trx_type: 'Nhập', ref_code: po.order_code, note: `Nhập bao bì — Cắt (LSX ${po.order_code})`,
-    });
-    await rollsLib.addRoll(client, { product_id: cutOutput, location_id: tpLoc, spec_key: specKey, lot_code: po.order_code },
-      { roll_code: task.roll_code, stage: 2, qty: q, specs, task_code: task.task_code }); // QT5: cuộn con TP mang mã dòng Cắt
-    await client.query(`UPDATE production_tasks SET posted_location_id = $2 WHERE id = $1`, [task.id, tpLoc]); // K-10
-    return q;
-  }
-
-  // Công đoạn khác (nếu có): không ghi kho
-  return 0;
+  // P2-08: ghi kho theo công đoạn là việc của EXTENSION (film-bag: Thổi nhập cuộn BTP, Cắt trừ cuộn
+  // nhập TP) qua điểm mở rộng — lõi không rẽ nhánh theo tên công đoạn của khách.
+  const posted = await hooks.call('production.stepCompleted', client, { po, task, finishLots, q });
+  // Không extension nào nhận công đoạn này → TRUNG TÍNH: không ghi kho (đúng nhánh "công đoạn khác" trước đây).
+  return posted === undefined ? 0 : posted;
 }
 
 // GET /api/production-orders/:id/roll-availability — tồn cuộn khả dụng ở BTP khớp thông số lệnh
@@ -236,4 +122,5 @@ exports.rollAvailability = async (req, res) => {
 };
 
 // Dùng chung với các file khác của module production.
-Object.assign(exports, { getRollProductId, locOf, postTaskStock });
+// extensions/film-bag (P2-08) cũng dùng resolveBlowOutput / resolveCutRollProduct.
+Object.assign(exports, { getRollProductId, locOf, postTaskStock, resolveBlowOutput, resolveCutRollProduct });

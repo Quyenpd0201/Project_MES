@@ -2,6 +2,11 @@ const express = require('express');
 const router = express.Router();
 const requireAuth = require('./core/requireAuth');
 
+// P2-08: nạp các extension đang bật (film-bag: ghi kho Thổi/Cắt) vào điểm mở rộng core/hooks.
+// Phải nạp ở NƠI LẮP RÁP app — lõi (modules/, core/) không được require extensions/. Quên nạp thì
+// core/hooks BÁO LỖI khi gọi, không lặng lẽ bỏ qua việc ghi kho.
+require('./extensions/registry').load();
+
 // ---- Public Routes ----
 router.use('/auth', require('./modules/auth/auth.route'));
 

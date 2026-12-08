@@ -207,6 +207,18 @@
 - **Đã kiểm chứng:** `npm test` **429/429** xanh 2 lượt (lượt 1 và 3). Lượt 2 có `nvl.review1.api.test.js` đỏ **ở cấp file** — đã xác minh bằng `crash.log`: mã thoát `0xC0000409` (Node tự abort trước khi test nào chạy) = lỗi hạ tầng đã chốt để nguyên; chạy riêng file đó 5/5 lần xanh. Test kiến trúc (P2-05) vẫn xanh.
 - **Thêm hàm mới:** viết vào file `*Service.js` phù hợp rồi xuất lại ở mặt tiền.
 
+### D20 — P2-08: ghi kho Thổi/Cắt ra extension `film-bag` qua điểm mở rộng
+- **Ngày:** 2026-12-08. Plan `docs/ai/plans/2026-12-08-p2-08-film-bag-extension.md`.
+- **Đã làm:** `core/hooks.js` (mới) — điểm mở rộng, **tên hook cố định**; lõi chỉ gọi vào đây, không `require` extensions/. `extensions/registry.js` (mới) — extension đang bật, **gõ cứng `['film-bag']`** (bật/tắt theo cấu hình là P2-09). `extensions/film-bag/` (mới) — nhánh Thổi/Cắt **dời nguyên văn** bằng script có kiểm không rơi dòng; chỉ đổi vỏ `return bail(400, X)` → `return { block: X }` để lõi tự ROLLBACK + trả 400 như cũ. Nạp registry ở `src/routes.js` (nơi lắp ráp).
+- **Lõi không còn rẽ nhánh 'Thổi'/'Cắt' trong luồng ghi kho** (nghiệm thu lộ trình): `postTaskStock` chỉ gọi hook; không extension nào nhận → trả 0 — **đúng y** nhánh "công đoạn khác" có sẵn (hành vi trung tính spec §4).
+- **Quyết định kỹ thuật tự chốt — dời CẢ chiều ngược** (hoàn kho khi "Hủy hoàn thành" dòng trong `reopenTask`), không chỉ `postTaskStock` như lộ trình ghi. Lý do: chỉ dời chiều xuôi thì khi tắt extension (P2-09), lõi không ghi kho nhưng **vẫn đảo kho Thổi/Cắt khi hủy hoàn thành** → trừ số hàng chưa từng nhập. → thêm hook thứ hai `production.stepReopened` (đã ghi vào spec §4).
+- **Chốt an toàn:** chưa nạp registry mà gọi hook → **báo lỗi**, không lặng lẽ chạy trung tính (lặng lẽ = không ghi kho mà không ai biết). Tên hook lạ khi đăng ký → báo lỗi ngay.
+- Hàm trợ giúp cuộn/vị trí (`locOf`, `resolveBlowOutput`, `resolveCutRollProduct`, `getRollProductId`) **để nguyên** ở `stockPostingService`, extension gọi xuống (`extensions → modules` hợp lệ) — dời khi làm routing (P3-02). Dọn 27 import không còn dùng ở 2 file lõi.
+- **Ngoài phạm vi** (còn chuỗi Thổi/Cắt nhưng không thuộc luồng ghi kho): thứ tự xếp dòng `stageRank`, `orderReadService`, `taskService`, `planningController`, `rollAvailability` → P3-02.
+- **Đã kiểm chứng:** 7 test mới `backend/tests/extensions.hooks.test.js` (RED trước 7 đỏ; test trung tính có đối chứng: có film-bag thì cùng dòng Thổi nhập đủ 50 kg). **61 test kho có sẵn KHÔNG sửa dòng nào vẫn xanh** (rolls.*, cut.shortage) — gồm đường hoàn kho + các câu chặn + kiểm tồn sau khi bị chặn. Test kiến trúc xanh. `npm test` **436/436** xanh 2 lượt; build xanh. Kiểm ngược: lõi bỏ qua câu chặn của extension → 6 đỏ; extension không nhận ghi kho → 14 đỏ.
+- **Không đổi CSDL — không cần migrate.**
+- **Khi làm P2-09:** nếu chuyển registry sang đọc cấu hình, **film-bag không được tắt mặc định** — tắt nó thì Thổi/Cắt không ghi kho.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.

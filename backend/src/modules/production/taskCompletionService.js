@@ -2,15 +2,15 @@
 // P2-07 (2026-12-08): tách ra từ productionController.js, CHỈ DỜI code, không sửa.
 // productionController.js giữ vai trò mặt tiền, xuất lại đúng các tên cũ.
 const db = require('../../core/db');
-const { buildSpecKey, legacyAttrs, specsFromBody, cleanSpecs, specValuesLabel } = require('../../core/lib/specs');
-const { applyStock, stockErrorResponse, whOutboundOkSql, whInboundOkSql } = require('../../core/lib/stock');
-const rollsLib = require('../../core/lib/rolls');
-const { orderSources, remaining, netByProduct, postReturn, materialNeeds, syncPendingSlip } = require('../../core/lib/materialReturns');
-const { isNewFlow, RUN_TASK_STATUSES, hasIssuedMaterials, assertCanRun, assertCanRecordOutput, gateErrorResponse, isQtyReached, canComplete, materialsProgress } = require('./materialGate');
+const { buildSpecKey } = require('../../core/lib/specs');
+const { stockErrorResponse } = require('../../core/lib/stock');
+const { remaining } = require('../../core/lib/materialReturns');
+const { isNewFlow, RUN_TASK_STATUSES, assertCanRecordOutput, gateErrorResponse, canComplete } = require('./materialGate');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const { clientMessage } = require('../../core/lib/validate'); // 500: câu chung, không lộ chi tiết CSDL
 const { recomputeOrder } = require('./orderRecompute');
-const { getRollProductId, locOf, postTaskStock } = require('./stockPostingService');
+const { postTaskStock } = require('./stockPostingService');
+const hooks = require('../../core/hooks');   // P2-08: điểm mở rộng — lõi KHÔNG require extensions/
 
 // POST /api/production-orders/:id/finish — "Kết thúc lệnh" (chỉ lệnh mới, đang SX): còn NVL chưa trả → 400 hướng dẫn trả NVL;
 // hết NVL → Hoàn thành (kể cả chưa đủ sản lượng, spec 10.2).
@@ -137,77 +137,10 @@ exports.reopenTask = async (req, res) => {
     const q = Number(row.posted_qty) || 0;
     const specs = row.specs || {};
     const specKey = buildSpecKey(specs);
-    const rollId = await getRollProductId(client);
-    // K-10: hoàn kho ở ĐÚNG vị trí đã nhập lúc hoàn thành (posted_location_id), không phải vị trí mặc định hiện tại.
-    // Dữ liệu cũ chưa ghi vị trí → tìm vị trí (đúng loại kho) đang giữ lô của lệnh, đủ số lượng; cuối cùng mới về mặc định.
-    const postedLoc = async (productId, whType) => {
-      if (row.posted_location_id) return row.posted_location_id;
-      const hit = (await client.query(
-        `SELECT s.location_id FROM inventory_stock s
-           JOIN locations l ON l.id = s.location_id JOIN warehouses w ON w.id = l.warehouse_id
-          WHERE s.product_id = $1 AND s.spec_key = $2 AND s.lot_code = $3 AND w.warehouse_type = $4 AND s.quantity >= $5
-          ORDER BY s.quantity DESC LIMIT 1`, [productId, specKey, row.order_code, whType, q - 1e-6])).rows[0]?.location_id;
-      return hit || locOf(client, whType);
-    };
-
-    if (row.stage === 'Thổi') {
-      const outProduct = row.output_product_id || (row.product_type === 'Bán thành phẩm' ? row.product_id : rollId);
-      const btpLoc = await postedLoc(outProduct, 'BTP');
-      // Khóa lô RỒI cuộn (cùng thứ tự applyStock) trước khi kiểm — Cắt / xuất / chuyển kho chạy cùng lúc phải xếp hàng
-      const blowLot = { product_id: outProduct, location_id: btpLoc, spec_key: specKey, lot_code: row.order_code };
-      const { lot_qty: lotQ, roll } = await rollsLib.lockLotRoll(client, blowLot, row.roll_code);
-      if (lotQ == null || lotQ < q - 1e-6) {
-        return bail(400, 'Cuộn của lần thổi này đã được cắt / bán — hãy "Hủy hoàn thành" dòng Cắt trước.');
-      }
-      // TỒN THEO CUỘN (Q5 + cổng B 2026-11-17): dòng có mã cuộn mà cuộn không còn NGUYÊN ở đúng vị trí đã nhập (không thấy
-      // cuộn, đã bị cắt / chuyển kho / xuất / giao dù một phần) → chặn. Còn nguyên → bỏ cuộn (mã vẫn gắn với dòng).
-      // Dòng cũ không mã cuộn (trước cập nhật) → chỉ kiểm lô như trước.
-      if (row.roll_code && !rollsLib.rollIntact(roll, q)) {
-        return bail(400, `Cuộn ${row.roll_code} không còn nguyên ở kho đã nhập (đã bị cắt, chuyển kho, xuất hoặc giao một phần) — không hủy hoàn thành được. Hãy "Hủy hoàn thành" dòng Cắt / đảo phiếu liên quan trước.`);
-      }
-      await rollsLib.removeRoll(client, blowLot, row.roll_code);
-      await applyStock(client, {
-        product_id: outProduct, location_id: btpLoc, delta: -q, unit: 'kg', specs, spec_key: specKey,
-        lot_code: row.order_code, prod_order_id: row.production_order_id, clampZero: true,
-        trx_type: 'Điều chỉnh', ref_code: row.order_code, note: `Hủy hoàn thành Thổi — ${row.task_code}`,
-      });
-    } else if (row.stage === 'Cắt') {
-      const cutOutput = row.output_product_id || row.product_id; // bao bì đầu ra đã nhập TP
-      const tpLoc = await postedLoc(cutOutput, 'TP');
-      // Khóa lô TP RỒI cuộn TP (cùng thứ tự applyStock) trước khi kiểm
-      const cutLot = { product_id: cutOutput, location_id: tpLoc, spec_key: specKey, lot_code: row.order_code };
-      const { lot_qty: lotQ, roll } = await rollsLib.lockLotRoll(client, cutLot, row.roll_code);
-      if (lotQ == null || lotQ < q - 1e-6) {
-        return bail(400, 'Bao bì của lần cắt này đã được giao / dùng tiếp — không hủy hoàn thành được.');
-      }
-      // Cổng B 2026-11-17: cuộn TP của dòng đã xuất / giao / chuyển kho dù một phần → chặn (không trừ nhầm cuộn TP khác)
-      if (row.roll_code && !rollsLib.rollIntact(roll, q)) {
-        return bail(400, `Bao bì ${row.roll_code} không còn nguyên ở kho đã nhập (đã giao, xuất hoặc chuyển kho một phần) — không hủy hoàn thành được.`);
-      }
-      // Trừ lại bao bì ở TP — bỏ cuộn TP của dòng trước để phần trừ rơi đúng vào nó (không trừ nhầm cuộn khác)
-      await rollsLib.removeRoll(client, cutLot, row.roll_code);
-      await applyStock(client, {
-        product_id: cutOutput, location_id: tpLoc, delta: -q, unit: 'kg', specs, spec_key: specKey,
-        lot_code: row.order_code, prod_order_id: row.production_order_id, clampZero: true,
-        trx_type: 'Điều chỉnh', ref_code: row.order_code, note: `Hủy hoàn thành Cắt — ${row.task_code}` });
-      // Hoàn lại cuộn vào đúng lô đã trừ (gồm cả phần hao hụt)
-      const usage = (await client.query(
-        `SELECT * FROM production_roll_usage WHERE production_order_id = $1 AND task_code = $2`,
-        [row.production_order_id, row.task_code])).rows;
-      for (const u of usage) {
-        const back = Number(u.qty_used) + Number(u.qty_written_off);
-        if (back > 1e-6) await applyStock(client, {
-          product_id: u.roll_product_id, location_id: u.location_id, delta: back, unit: 'kg',
-          specs: u.specs || specs, spec_key: u.spec_key, lot_code: u.lot_code,
-          prod_order_id: row.production_order_id, clampZero: false,
-          trx_type: 'Điều chỉnh', ref_code: row.order_code, note: `Hoàn cuộn (hủy hoàn thành Cắt ${row.task_code})` });
-        if (back > 1e-6 && u.roll_code) await rollsLib.restoreRolls(client,
-          { product_id: u.roll_product_id, location_id: u.location_id, spec_key: u.spec_key, lot_code: u.lot_code },
-          [{ roll_code: u.roll_code, qty: back }]);
-      }
-      await client.query(`DELETE FROM production_roll_usage WHERE production_order_id = $1 AND task_code = $2`,
-        [row.production_order_id, row.task_code]);
-    }
+    // P2-08: hoàn kho theo công đoạn là việc của EXTENSION (film-bag) — cùng chỗ với ghi kho xuôi, để tắt
+    // extension thì cả hai chiều cùng tắt (không bao giờ đảo kho cho số hàng chưa từng nhập).
+    const reopened = await hooks.call('production.stepReopened', client, { row, q, specs, specKey });
+    if (reopened && reopened.block) return bail(400, reopened.block);
 
     await client.query(`UPDATE production_tasks SET status = 'Đang sản xuất', posted_qty = 0, posted_location_id = NULL WHERE id = $1`, [taskId]);
     await recomputeOrder(client, row.production_order_id, { reopen: true });
