@@ -16,6 +16,7 @@ export const SETTING_DEFAULTS = {
   company_phone: "035 909 2252 - 0911115986",
   company_bank: "938381486  Ngân Hàng TMCP Quân Đội (MB Bank) - CN Phú Nhuận",
   company_email: "baobingocanthu1991@gmail.com",
+  ext_plastic_recycling: 1,   // P2-09: module Tái chế — 1 bật (mặc định, như cũ), 0 tắt
 };
 
 let current = SETTING_DEFAULTS;

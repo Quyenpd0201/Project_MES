@@ -8,7 +8,7 @@ import {
   Factory, Settings, ClipboardList, Database, FlaskConical, ChevronDown, Users, Wrench, MapPin, Pencil, Clock, CalendarDays, QrCode, ScanLine, Shield, ShieldCheck, UserCog, LogOut, GitBranch, Hammer, Copy, Scissors, Wind, Image as ImageIcon, FileText, Eye, Check, Layers, Menu, PanelLeftClose, PanelLeftOpen, Recycle, Wallet, Scale,
 } from "lucide-react";
 import { getLookups, getDashboard, auth, setToken, getToken, productRelated, nextCode, productFiles } from "./src/mesApi.js";
-import { setAppSettings } from "./src/appSettings.js";
+import { setAppSettings, useAppSettings } from "./src/appSettings.js";
 import SettingsScreen from "./src/modules/masterData/SettingsScreen.jsx";
 import Login from "./src/Login.jsx";
 import ChangePasswordRequired from "./src/ChangePasswordRequired.jsx";
@@ -42,7 +42,8 @@ import InventoryReport from "./src/modules/reports/InventoryReport.jsx";
 import EmployeeReport from "./src/modules/reports/EmployeeReport.jsx";
 import OutputReport from "./src/modules/production/OutputReport.jsx";
 import ScrapModule from "./src/modules/production/ScrapModule.jsx";
-import RecyclingModule from "./src/modules/production/RecyclingModule.jsx";
+// P2-09: màn của extension (tái chế…) KHÔNG import thẳng ở đây — lấy menu / route qua registry (spec §2).
+import { extMenuItems, extRoutes } from "./src/extensions/registry.jsx";
 import { PageHeader, Section, ListHeader, usePager, DataTable, Logo, UnitSelect, useSaving, LoadError } from "./src/components.jsx";
 
 /* =====================================================================
@@ -138,6 +139,7 @@ const inputCls =
 
 function Sidebar({ user, onLogout, collapsed, onToggle, mobileMenuOpen, onCloseMobile }) {
   const location = useLocation();
+  const appSettings = useAppSettings();   // P2-09: menu extension ẩn / hiện theo cấu hình, vẽ lại khi đổi
   const allItems = [
     { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, path: "/" },
     {
@@ -171,7 +173,7 @@ function Sidebar({ user, onLogout, collapsed, onToggle, mobileMenuOpen, onCloseM
       key: "grp_scrap", label: "Phế phẩm & Tái chế", icon: Recycle,
       children: [
         { key: "scrap", label: "Ghi nhận phế phẩm", icon: Trash2, perm: "scrap", path: "/scrap" },
-        { key: "recycling", label: "Quản lý tái chế", icon: Recycle, perm: "recycling", path: "/recycling" },
+        // "Quản lý tái chế" là extension (P2-09) — thêm vào nhóm này từ src/extensions/registry.jsx khi đang bật.
       ]
     },
     {
@@ -237,7 +239,9 @@ function Sidebar({ user, onLogout, collapsed, onToggle, mobileMenuOpen, onCloseM
 
   const items = allItems.map(it => {
     if (it.children) {
-      return { ...it, children: it.children.filter(checkPerm) };
+      // P2-09: thêm mục menu của extension ĐANG BẬT vào đúng nhóm, rồi lọc quyền như mọi mục khác.
+      // Tắt extension thì mục không có mặt ngay từ đầu → ẩn với CẢ admin (tắt module = không ai thấy).
+      return { ...it, children: [...it.children, ...extMenuItems(appSettings, it.key)].filter(checkPerm) };
     }
     return it;
   }).filter(it => {
@@ -1237,6 +1241,7 @@ function MasterDataWrapper(props) {
 
 export default function MesApp() {
   const navigate = useNavigate();
+  const appSettings = useAppSettings();   // P2-09: route extension chỉ dựng khi đang bật
   const [authLoading, setAuthLoading] = useState(true);
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1368,7 +1373,8 @@ export default function MesApp() {
               <Route path="/orderstatus" element={lookups ? <OrderStatusModule lookups={lookups} onOpenOrder={goProductionOrder} /> : loadingEl} />
               <Route path="/execution" element={needLookups(ExecutionModule)} />
               <Route path="/scrap" element={<ScrapModule onOpenOrder={goProductionOrder} />} />
-              <Route path="/recycling" element={<RecyclingModule />} />
+              {/* P2-09: route của extension đang bật (tái chế…) — tắt thì không dựng, như trang không tồn tại */}
+              {extRoutes(appSettings).map(({ path, Component }) => <Route key={path} path={path} element={<Component />} />)}
               <Route path="/production/output" element={lookups ? <OutputReport lookups={lookups} /> : loadingEl} />
               <Route path="/inventory" element={lookups ? <InventoryModule lookups={lookups} onOpenProduct={(id) => goProductDetail(id, "/inventory")} /> : loadingEl} />
               <Route path="/inventory/inbound" element={lookups ? <InboundModule lookups={lookups} /> : loadingEl} />

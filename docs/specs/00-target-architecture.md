@@ -69,7 +69,7 @@ Lõi chỉ gọi extension qua các hook có tên cố định. Không có hook 
 | `production.validateOutput(ctx)` | Kiểm đơn vị kg cho Cắt (`productionController.js:242`) | film-bag |
 | `inventory.unitOfTracking(product)` | `inventory_rolls` stage 1/2 | film-bag: cuộn theo công đoạn |
 | `sales.documentHeader()` | Thông tin công ty in phiếu (`settings.js:19-24`) | Lấy từ cấu hình, không cần extension |
-| `menu.register(app)` | Menu web, `MesApp.jsx` | plastic-recycling thêm màn Tái chế |
+| `menu.register(app)` | Menu web — **đã làm P2-09** bằng `src/extensions/registry.jsx` (khai báo menu + route; `MesApp.jsx` đọc từ đó, không import thẳng). Bật/tắt theo khóa `ext_*` ở `core/lib/settings.js`, backend dùng chung khóa qua `extensions/registry.js` | plastic-recycling thêm màn Tái chế |
 
 Mỗi hook: một chữ ký cố định, có test cho trường hợp **không có extension** (lõi chạy trung tính).
 

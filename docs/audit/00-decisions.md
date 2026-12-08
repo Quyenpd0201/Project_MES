@@ -219,6 +219,18 @@
 - **Không đổi CSDL — không cần migrate.**
 - **Khi làm P2-09:** nếu chuyển registry sang đọc cấu hình, **film-bag không được tắt mặc định** — tắt nó thì Thổi/Cắt không ghi kho.
 
+### D21 — P2-09: module Tái chế thành extension `plastic-recycling`, bật/tắt bằng cấu hình
+- **Ngày:** 2026-12-08. Plan `docs/ai/plans/2026-12-08-p2-09-plastic-recycling-extension.md`.
+- **Đã làm:** backend `modules/recycling/` → `extensions/plastic-recycling/`; web `src/modules/production/RecyclingModule.jsx` → `src/extensions/plastic-recycling/` (cả hai bằng `git mv`, giữ lịch sử; cùng độ sâu nên đường dẫn import không đổi). Module vốn **khép kín** (chỉ dùng `core/`, không ai dùng ngược) nên dời không kéo theo gì.
+- **Công tắc:** khóa `ext_plastic_recycling` trong `DEFS` (`core/lib/settings.js`) — kiểu `int` 0/1 (màn "Cài đặt hệ thống" đã hỗ trợ `int`, tự hiện ô ở nhóm "Module mở rộng", tự kiểm khoảng 0–1), **mặc định 1 = BẬT** → chưa ai chỉnh thì như cũ. Web nhận qua `/lookups` sẵn có.
+- **Backend:** `extensions/registry.js` gắn route extension (đúng chỗ cũ, **sau** `requireAuth`) qua một cổng: đường dẫn không phải `/recycling…` → bỏ qua ngay, **không truy vấn DB**; đúng `/recycling…` mà đang tắt → bỏ qua cả router → **404**. Đọc cấu hình **mỗi request** (dùng `getAppSettings` sẵn có) → **đổi có hiệu lực ngay, không cần khởi động lại**.
+- **Web:** `src/extensions/registry.jsx` khai báo menu + route của extension; `MesApp.jsx` **không import thẳng** màn extension (spec §2), lấy từ registry. Tắt → mục menu không có mặt (ẩn với **cả admin** — tắt module = không ai thấy), route không được dựng.
+- **Quyết định kỹ thuật tự chốt:** `film-bag` **KHÔNG có công tắc** (luôn bật) — tắt nó thì Thổi/Cắt không ghi kho (D20). Muốn cho bật/tắt film-bag là quyết định riêng, phải hỏi chủ dự án. Quyền `recycling` của vai trò giữ nguyên: cấu hình quyết định module CÓ hay KHÔNG; quyền quyết định AI được dùng.
+- **Tắt không xóa dữ liệu:** bảng `recycling_*` giữ nguyên, bật lại là thấy đủ.
+- **Đã kiểm chứng:** 8 test `backend/tests/extensions.recycling.test.js` (DB riêng): mặc định 200; tắt → GET/POST/GET theo id đều 404; bật lại → 200 ngay; tắt không ảnh hưởng route lõi; chưa đăng nhập vẫn 401; film-bag không có công tắc; code đã rời lõi; MesApp không import thẳng. Test kiến trúc xanh. `npm run build` xanh. Kiểm ngược: cổng luôn coi là bật → test tắt-404 đỏ.
+- **KHÔNG kiểm được bằng máy:** chạy thử giao diện thật (app nối CSDL thật). Phần ẩn menu chỉ kiểm qua build + test tĩnh. **Chủ dự án nên thử:** Cài đặt hệ thống → "Bật module Tái chế nhựa" đặt 0 → tải lại trang → menu "Quản lý tái chế" biến mất; đặt 1 → hiện lại.
+- **Không đổi CSDL** (khóa chưa có dòng thì lấy mặc định 1) — không cần migrate.
+
 ## Chưa chốt
 
 Q1, Q2, Q5–Q10 ở `docs/specs/00-target-architecture.md` §8 **vẫn đang mở** (Q11 — D6; Q4 — D7; Q3 — D8). Các task trong `docs/specs/01-execution-roadmap.md` có ghi "Chờ Q…" chưa làm được.
