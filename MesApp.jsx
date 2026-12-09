@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { toast } from "./src/ui.js";
 import { Routes, Route, useNavigate, Navigate, useLocation, NavLink, useParams } from "react-router-dom";
-import * as XLSX from "xlsx";
+// P2-12: xlsx nạp khi cần (loadXlsx) — không nằm trong file JS đầu
+const loadXlsx = () => import("xlsx");
 import {
   LayoutDashboard, Package, ShoppingCart, Warehouse, Search, Plus, Trash2,
   Upload, Download, RotateCcw, ArrowLeft, Save, CheckCircle2, Activity, Cog,
@@ -10,39 +11,40 @@ import {
 import { getLookups, getSpecDefinitions, getDashboard, auth, setToken, getToken, productRelated, nextCode, productFiles } from "./src/mesApi.js";
 import { setAppSettings, useAppSettings } from "./src/appSettings.js";
 import { setSpecDefinitions } from "./src/specs.js";
-import SettingsScreen from "./src/modules/masterData/SettingsScreen.jsx";
+const SettingsScreen = lazy(() => import("./src/modules/masterData/SettingsScreen.jsx"));
 import Login from "./src/Login.jsx";
 import ChangePasswordRequired from "./src/ChangePasswordRequired.jsx";
-import UsersModule from "./src/modules/auth/Users.jsx";
+const UsersModule = lazy(() => import("./src/modules/auth/Users.jsx"));
 import { PermProvider, usePerm } from "./src/perm.jsx";
 import { fmt, fmtDate, statusClass, dueTone } from "./src/ui.js";
-import PermissionsModule from "./src/modules/auth/PermissionEditor.jsx";
-import RolesModule from "./src/modules/auth/Roles.jsx";
-import ProductionModule from "./src/modules/production/Production.jsx";
-import ExecutionModule from "./src/modules/production/Execution.jsx";
-import PlanningModule, { OrderStatusModule } from "./src/modules/production/Planning.jsx";
-import WorkScheduleModule from "./src/modules/production/WorkSchedule.jsx";
-import InventoryModule from "./src/modules/inventory/Inventory.jsx";
-import InboundModule from "./src/modules/inventory/InboundModule.jsx";
-import OutboundModule from "./src/modules/inventory/OutboundModule.jsx";
-import TransferModule from "./src/modules/inventory/TransferModule.jsx";
-import AdjustModule from "./src/modules/inventory/AdjustModule.jsx";
-import TraceabilityLot from "./src/modules/inventory/TraceabilityLot.jsx";
-import QrLabelsModule from "./src/modules/inventory/QrLabels.jsx";
-import QrScanModule from "./src/modules/inventory/QrScan.jsx";
-import MasterDataScreen from "./src/modules/masterData/MasterData.jsx";
-import BomModule from "./src/modules/engineering/Bom.jsx";
-import ProcessModule from "./src/modules/engineering/Process.jsx";
-import OrdersModule from "./src/modules/sales/Orders.jsx";
-import DeliveriesModule from "./src/modules/sales/Deliveries.jsx";
-import PaymentReceiptsModule from "./src/modules/sales/PaymentReceipts.jsx";
-import ReceivablesModule from "./src/modules/sales/Receivables.jsx";
-import ReportsModule from "./src/modules/reports/Reports.jsx";
-import DirectorReport from "./src/modules/reports/DirectorReport.jsx";
-import InventoryReport from "./src/modules/reports/InventoryReport.jsx";
-import EmployeeReport from "./src/modules/reports/EmployeeReport.jsx";
-import OutputReport from "./src/modules/production/OutputReport.jsx";
-import ScrapModule from "./src/modules/production/ScrapModule.jsx";
+const PermissionsModule = lazy(() => import("./src/modules/auth/PermissionEditor.jsx"));
+const RolesModule = lazy(() => import("./src/modules/auth/Roles.jsx"));
+const ProductionModule = lazy(() => import("./src/modules/production/Production.jsx"));
+const ExecutionModule = lazy(() => import("./src/modules/production/Execution.jsx"));
+const PlanningModule = lazy(() => import("./src/modules/production/Planning.jsx"));
+const OrderStatusModule = lazy(() => import("./src/modules/production/Planning.jsx").then((m) => ({ default: m.OrderStatusModule })));
+const WorkScheduleModule = lazy(() => import("./src/modules/production/WorkSchedule.jsx"));
+const InventoryModule = lazy(() => import("./src/modules/inventory/Inventory.jsx"));
+const InboundModule = lazy(() => import("./src/modules/inventory/InboundModule.jsx"));
+const OutboundModule = lazy(() => import("./src/modules/inventory/OutboundModule.jsx"));
+const TransferModule = lazy(() => import("./src/modules/inventory/TransferModule.jsx"));
+const AdjustModule = lazy(() => import("./src/modules/inventory/AdjustModule.jsx"));
+const TraceabilityLot = lazy(() => import("./src/modules/inventory/TraceabilityLot.jsx"));
+const QrLabelsModule = lazy(() => import("./src/modules/inventory/QrLabels.jsx"));
+const QrScanModule = lazy(() => import("./src/modules/inventory/QrScan.jsx"));
+const MasterDataScreen = lazy(() => import("./src/modules/masterData/MasterData.jsx"));
+const BomModule = lazy(() => import("./src/modules/engineering/Bom.jsx"));
+const ProcessModule = lazy(() => import("./src/modules/engineering/Process.jsx"));
+const OrdersModule = lazy(() => import("./src/modules/sales/Orders.jsx"));
+const DeliveriesModule = lazy(() => import("./src/modules/sales/Deliveries.jsx"));
+const PaymentReceiptsModule = lazy(() => import("./src/modules/sales/PaymentReceipts.jsx"));
+const ReceivablesModule = lazy(() => import("./src/modules/sales/Receivables.jsx"));
+const ReportsModule = lazy(() => import("./src/modules/reports/Reports.jsx"));
+const DirectorReport = lazy(() => import("./src/modules/reports/DirectorReport.jsx"));
+const InventoryReport = lazy(() => import("./src/modules/reports/InventoryReport.jsx"));
+const EmployeeReport = lazy(() => import("./src/modules/reports/EmployeeReport.jsx"));
+const OutputReport = lazy(() => import("./src/modules/production/OutputReport.jsx"));
+const ScrapModule = lazy(() => import("./src/modules/production/ScrapModule.jsx"));
 // P2-09: màn của extension (tái chế…) KHÔNG import thẳng ở đây — lấy menu / route qua registry (spec §2).
 import { extMenuItems, extRoutes } from "./src/extensions/registry.jsx";
 import { PageHeader, Section, ListHeader, usePager, DataTable, Logo, UnitSelect, useSaving, LoadError } from "./src/components.jsx";
@@ -383,13 +385,15 @@ function ProductList({ onOpen, onCreate, onCopy }) {
   };
 
   // Tải file mẫu (chỉ tiêu đề)
-  const downloadTemplate = () => {
+  const downloadTemplate = async () => {
+    const XLSX = await loadXlsx();
     const ws = XLSX.utils.aoa_to_sheet([PRODUCT_XLSX_COLS.map((c) => c.label)]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "SanPham");
     XLSX.writeFile(wb, "mau-san-pham.xlsx");
   };
   // Xuất danh sách hiện tại
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    const XLSX = await loadXlsx();
     const data = rows.map((r) => {
       const o = {};
       PRODUCT_XLSX_COLS.forEach((c) => {
@@ -406,6 +410,7 @@ function ProductList({ onOpen, onCreate, onCopy }) {
   // Nhập từ Excel — chặn trùng mã/tên ở backend
   const importExcel = async (file) => {
     try {
+      const XLSX = await loadXlsx();
       const wb = XLSX.read(await file.arrayBuffer());
       const json = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
       const payloads = json.map((row) => {
@@ -1365,6 +1370,8 @@ export default function MesApp() {
           </div>
 
           <div className="nav-scroll flex-1 overflow-y-auto p-4 md:p-8 relative">
+            {/* P2-12: các màn nạp khi mở (React.lazy) */}
+            <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải màn hình…</div>}>
             <Routes>
               <Route path="/" element={<Dashboard onNav={navigate} onOpenOrder={goSalesOrder} onOpenProductionOrder={goProductionOrder} />} />
               <Route path="/products" element={<ProductList
@@ -1415,6 +1422,7 @@ export default function MesApp() {
               <Route path="/receivables" element={lookups ? <ReceivablesModule lookups={lookups} /> : loadingEl} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
           </div>
         </main>
 
