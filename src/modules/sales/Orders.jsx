@@ -7,7 +7,7 @@ import { DEFAULT_STAGES, stageFactory } from "../../productionDefaults.js";
 import { usePerm } from "../../perm.jsx";
 import {  inputCls, fmt, fmtDate, fmtDateTime, statusClass, dueTone , toast, todayYmd, fmtDec } from "../../ui.js";
 import { PageHeader, ListHeader, Section, usePager, DataTable, UnitSelect, DateInput, Logo, SearchSelect, useSaving, LoadError, DialogBehavior, confirmClose, LsxProgressChip } from '../../components.jsx';
-import { PRODUCT_SPECS, SPEC_NAMES, splitNU, specShort } from "../../specs.js";
+import { splitNU, specShort } from "../../specs.js";
 import { SpecFields } from "../../SpecFields.jsx";
 import * as XLSX from "xlsx";
 import { CloseDialog, ClosedBadge, runReopen, SalesOrderCloseLogButton } from "../production/closing.jsx";

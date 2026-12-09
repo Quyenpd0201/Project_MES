@@ -7,8 +7,9 @@ import {
   Upload, Download, RotateCcw, ArrowLeft, Save, CheckCircle2, Activity, Cog,
   Factory, Settings, ClipboardList, Database, FlaskConical, ChevronDown, Users, Wrench, MapPin, Pencil, Clock, CalendarDays, QrCode, ScanLine, Shield, ShieldCheck, UserCog, LogOut, GitBranch, Hammer, Copy, Scissors, Wind, Image as ImageIcon, FileText, Eye, Check, Layers, Menu, PanelLeftClose, PanelLeftOpen, Recycle, Wallet, Scale,
 } from "lucide-react";
-import { getLookups, getDashboard, auth, setToken, getToken, productRelated, nextCode, productFiles } from "./src/mesApi.js";
+import { getLookups, getSpecDefinitions, getDashboard, auth, setToken, getToken, productRelated, nextCode, productFiles } from "./src/mesApi.js";
 import { setAppSettings, useAppSettings } from "./src/appSettings.js";
+import { setSpecDefinitions } from "./src/specs.js";
 import SettingsScreen from "./src/modules/masterData/SettingsScreen.jsx";
 import Login from "./src/Login.jsx";
 import ChangePasswordRequired from "./src/ChangePasswordRequired.jsx";
@@ -1290,7 +1291,8 @@ export default function MesApp() {
   // Nạp dữ liệu lookup (sản phẩm, khách, máy, kho...) sau khi đăng nhập,
   // và làm mới mỗi khi đổi màn để các dropdown luôn có dữ liệu mới nhất.
   useEffect(() => {
-    if (user) getLookups().then((d) => { setLookups(d); setAppSettings(d?.settings); setLookupsErr(""); }).catch((e) => {
+    // P2-06: định nghĩa thông số nạp CÙNG lúc — đặt xong trước setLookups để các nhãn thông số vẽ lại đúng.
+    if (user) Promise.all([getLookups(), getSpecDefinitions()]).then(([d, sd]) => { setSpecDefinitions(sd); setLookups(d); setAppSettings(d?.settings); setLookupsErr(""); }).catch((e) => {
       // G-06: lỗi nạp danh mục → báo (1 thông báo, không lặp mỗi lần đổi màn); chưa có dữ liệu thì màn hiện nút Thử lại
       setLookupsErr(e.message || "Lỗi máy chủ");
       toast.error("Không tải được dữ liệu danh mục: " + e.message, { id: "lookups-err" });
