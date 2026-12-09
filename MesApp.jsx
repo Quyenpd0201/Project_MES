@@ -46,6 +46,7 @@ import ScrapModule from "./src/modules/production/ScrapModule.jsx";
 // P2-09: màn của extension (tái chế…) KHÔNG import thẳng ở đây — lấy menu / route qua registry (spec §2).
 import { extMenuItems, extRoutes } from "./src/extensions/registry.jsx";
 import { PageHeader, Section, ListHeader, usePager, DataTable, Logo, UnitSelect, useSaving, LoadError } from "./src/components.jsx";
+import { confirmDialog } from "./src/confirmDialog.jsx";
 
 /* =====================================================================
    MES — Quản lý Sản phẩm & Dashboard (single-file demo)
@@ -376,7 +377,7 @@ function ProductList({ onOpen, onCreate, onCopy }) {
 
   const del = async (id) => {
     const r = rows.find((x) => x.id === id);
-    if (!confirm(`Xóa sản phẩm ${r?.product_code || ""}${r?.product_name ? ` – ${r.product_name}` : ""}?`)) return;
+    if (!(await confirmDialog(`Xóa sản phẩm ${r?.product_code || ""}${r?.product_name ? ` – ${r.product_name}` : ""}?`))) return;
     try { await api.remove(id); toast.success("Đã xóa thành công"); load(); }
     catch (e) { toast.error("Lỗi xóa sản phẩm: " + e.message); }
   };
@@ -789,10 +790,10 @@ function ProductDetail({ id, onBack, onDeleted, onOpenOrder, onOpenProductionOrd
       } }
     catch (e) { toast.error("Lỗi xem tài liệu: " + e.message); }
   };
-  const delFile = async (att) => { if (!confirm(`Xóa tài liệu "${att.name || ""}"?`)) return; try { await productFiles.remove(id, att.id); toast.success("Đã xóa tài liệu"); loadFiles(); } catch (e) { toast.error("Lỗi xóa: " + e.message); } };
+  const delFile = async (att) => { if (!(await confirmDialog(`Xóa tài liệu "${att.name || ""}"?`))) return; try { await productFiles.remove(id, att.id); toast.success("Đã xóa tài liệu"); loadFiles(); } catch (e) { toast.error("Lỗi xóa: " + e.message); } };
 
   const del = async () => {
-    if (!confirm(`Xóa sản phẩm ${p?.product_code || ""}${p?.product_name ? ` – ${p.product_name}` : ""}?`)) return;
+    if (!(await confirmDialog(`Xóa sản phẩm ${p?.product_code || ""}${p?.product_name ? ` – ${p.product_name}` : ""}?`))) return;
     try { await api.remove(id); toast.success("Đã xóa sản phẩm"); onDeleted?.(); } catch (e) { toast.error("Lỗi xóa: " + e.message); }
   };
   const [saving, guard] = useSaving();

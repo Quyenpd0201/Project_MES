@@ -11,6 +11,7 @@ import { usePerm } from "../../perm.jsx";
 import { fmtDate, statusClass, toast, todayYmd, inputCls } from "../../ui.js";
 import { ListHeader, DataTable, LoadError, DialogBehavior, SearchSelect, DateInput } from "../../components.jsx";
 import { LevelBadge, LEVELS, vnd, MoneyInput } from "./debtUi.jsx";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 function Card({ label, value, sub, icon: Icon, tone = "slate", onClick, active }) {
   const t = {
@@ -50,7 +51,7 @@ function OpeningDialog({ customers, customerId, opening, onClose, onSaved }) {
     catch (e) { toast.error(e.message); } finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!confirm("Xóa nợ đầu kỳ của khách này? Các phiếu thanh toán sẽ được trừ lại vào phiếu giao.")) return;
+    if (!(await confirmDialog("Xóa nợ đầu kỳ của khách này? Các phiếu thanh toán sẽ được trừ lại vào phiếu giao."))) return;
     setBusy(true);
     try { const r = await api.removeOpening(f.customer_id); toast.success(r.message || "Đã xóa"); onSaved(f.customer_id); }
     catch (e) { toast.error(e.message); } finally { setBusy(false); }

@@ -12,6 +12,7 @@ import { PackageCheck, CheckCircle2, Lock, RotateCcw, AlertTriangle, Flag } from
 import Qr from "../../Qr.jsx";
 import { SpecFields } from "../../SpecFields.jsx";
 import ProductionGantt from "./ProductionGantt.jsx";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 // Trả NVL thừa về kho: liệt kê từng phần đã xuất (NVL · lô · vị trí), không trả vượt phần còn lại
 // progress: materials_progress của lệnh mới (spec 10.13: tổng trả mỗi NVL ≤ Còn lại); lệnh cũ = null.
@@ -175,10 +176,10 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
     setTaskSeq((s) => s + 1);
   };
   // P-07: dòng đã lưu (có mã) / đã có SL thực → hỏi trước khi xóa
-  const rmTask = (k) => {
+  const rmTask = async (k) => {
     const t = tasks.find((x) => x._k === k);
     if (t && (t.task_code || Number(t.actual_qty) > 0)
-      && !confirm(`Xóa lần ${t.stage}${t.task_code ? ` ${t.task_code}` : ""}${Number(t.actual_qty) > 0 ? ` (đã có SL thực ${fmt(Number(t.actual_qty))})` : ""}?`)) return;
+      && !(await confirmDialog(`Xóa lần ${t.stage}${t.task_code ? ` ${t.task_code}` : ""}${Number(t.actual_qty) > 0 ? ` (đã có SL thực ${fmt(Number(t.actual_qty))})` : ""}?`))) return;
     setTasks((a) => withAutoOutputs(a.filter((x) => x._k !== k), f.product_id));
   };
   const upTask = (k, field, v) => setTasks((a) => a.map((x) => (x._k === k
@@ -321,16 +322,16 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
       const diff = l.qty - issuedOf(l.material_id);
       return `• ${l.material_name || l.material_code || 'NVL'}: đề xuất ${fmt(l.qty)}, đã xuất ${fmt(issuedOf(l.material_id))}${diff > 0 ? ` → thiếu ${fmt(diff)}` : diff < 0 ? ` → thừa ${fmt(-diff)}` : ''}`;
     }).join('\n');
-    if (!confirm(`Số lượng lệnh đã đổi. NVL theo BOM:\n${msg}\n\nCập nhật danh sách NVL theo đề xuất? (Phiếu chờ xuất tự cập nhật; phần thiếu bấm "Yêu cầu NVL", phần thừa bấm "Trả NVL".)`)) return;
+    if (!(await confirmDialog(`Số lượng lệnh đã đổi. NVL theo BOM:\n${msg}\n\nCập nhật danh sách NVL theo đề xuất? (Phiếu chờ xuất tự cập nhật; phần thiếu bấm "Yêu cầu NVL", phần thừa bấm "Trả NVL".)`))) return;
     const others = matLines.filter((m) => !rows.some((l) => l.material_id === m.material_id));
     await production.savePlannedMaterials(editId, [...rows.map((l) => ({ material_id: l.material_id, qty: l.qty, unit: l.unit })), ...others]);
   };
   const requestMats = async () => {
     const lines = plannedMats.filter((m) => m.material_id && Number(m.qty) > 0);
     if (!lines.length) return toast.error('Chưa có NVL cần cung cấp (số kg > 0) để yêu cầu.');
-    if (!confirm(isNewFlow
+    if (!(await confirmDialog(isNewFlow
       ? `Xuất kho ngay phần NVL còn thiếu?\nTồn kho sẽ bị trừ ngay, không cần Kho xác nhận.`
-      : `Tạo phiếu xuất kho (Chờ xuất) cho phần NVL còn thiếu?\nPhiếu sẽ gửi sang app Xuất kho để xác nhận trừ kho.`)) return;
+      : `Tạo phiếu xuất kho (Chờ xuất) cho phần NVL còn thiếu?\nPhiếu sẽ gửi sang app Xuất kho để xác nhận trừ kho.`))) return;
     setPmBusy(true);
     try {
       const r = await production.requestMaterials(editId, lines);
@@ -644,7 +645,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
   // Admin hủy hoàn thành 1 dòng
   const reopenRow = async (taskId) => {
     if (!taskId) return;
-    if (!confirm('Hủy hoàn thành dòng này và hoàn kho về đúng như đã ghi?')) return;
+    if (!(await confirmDialog('Hủy hoàn thành dòng này và hoàn kho về đúng như đã ghi?'))) return;
     try { await production.reopenTask(taskId); toast.success('Đã hủy hoàn thành dòng'); loadData(); }
     catch (e) { toast.error('Lỗi hủy hoàn thành: ' + e.message); }
   };
@@ -661,7 +662,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
   };
 
   const del = async () => {
-    if (!confirm(`Xóa lệnh sản xuất ${meta?.order_code || ""}?`)) return;
+    if (!(await confirmDialog(`Xóa lệnh sản xuất ${meta?.order_code || ""}?`))) return;
     try { await production.remove(editId); toast.success("Đã xóa lệnh sản xuất thành công"); onSaved(); } catch (e) { toast.error("Lỗi xóa: " + e.message); }
   };
 
@@ -1471,7 +1472,7 @@ export default function ProductionModule({ lookups, focusId, onFocusConsumed, on
 
   const del = async (id) => {
     const r = rows.find((x) => x.id === id);
-    if (!confirm(`Xóa lệnh sản xuất ${r?.order_code || ""}${r?.product_name ? ` – ${r.product_name}` : ""}?`)) return;
+    if (!(await confirmDialog(`Xóa lệnh sản xuất ${r?.order_code || ""}${r?.product_name ? ` – ${r.product_name}` : ""}?`))) return;
     try { await production.remove(id); toast.success("Đã xóa lệnh sản xuất thành công"); load(); } catch (e) { toast.error("Lỗi xóa: " + e.message); }
   };
 
