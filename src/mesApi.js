@@ -54,6 +54,23 @@ export const productFiles = {
 };
 export const machineOrders = (id) => http(`/machines/${id}/orders`).then((r) => r.data);
 
+// Cân cuộn Thổi (spec docs/ai/specs/2026-12-16-can-cuon-thoi.md)
+export const scales = {
+  list: () => http(`/scales`).then((r) => r.data),
+  live: (id) => http(`/scales/${id}/live`),
+  bind: (id, data) => http(`/scales/${id}/bind`, body("POST", data)),
+  release: (id, note) => http(`/scales/${id}/release`, body("POST", { note })),
+  pending: () => http(`/scale-readings/pending`).then((r) => r.data),
+  assignReading: (id, data) => http(`/scale-readings/${id}/assign`, body("POST", data)),
+  dismissReading: (id) => http(`/scale-readings/${id}/dismiss`, body("POST", {})),
+  // Admin
+  stations: () => http(`/scale-stations`).then((r) => r.data),
+  createStation: (data) => http(`/scale-stations`, body("POST", data)),
+  updateStation: (id, data) => http(`/scale-stations/${id}`, body("PUT", data)),
+  rotateKey: (id) => http(`/scale-stations/${id}/rotate-key`, body("POST", {})),
+  raw: (id) => http(`/scale-stations/${id}/raw`).then((r) => r.data),
+};
+
 export const workSchedules = {
   list: (from, to) => http(`/work-schedules?from=${from}&to=${to}`).then((r) => r.data),
   upsert: (data) => http(`/work-schedules`, body("PUT", data)),
@@ -112,7 +129,9 @@ export const production = {
   schedule: (id, data) => http(`/production-orders/${id}/schedule`, body("PUT", data)),
   reschedule: (id, date) => http(`/production-orders/${id}/reschedule`, body("PUT", { date })),
   getTasks: (id) => http(`/production-orders/${id}/tasks`).then((r) => r.data),
-  saveTasks: (id, tasks) => http(`/production-orders/${id}/tasks`, body("PUT", { tasks })),
+  // knownCodes: mã các dòng màn hình ĐÃ TẢI — server chỉ xóa cuộn từ cân nằm trong danh sách này
+  // (cuộn cân thêm sau khi tải không bị "Lưu" xóa mất). Không truyền → server giữ mọi cuộn cân vắng mặt.
+  saveTasks: (id, tasks, knownCodes) => http(`/production-orders/${id}/tasks`, body("PUT", { tasks, ...(Array.isArray(knownCodes) ? { known_codes: knownCodes } : {}) })),
   gantt: (from, to) => http(`/production/gantt?from=${from}&to=${to}`).then((r) => r.data),
   machineAvailability: () => http(`/production/machine-availability`).then((r) => r.data),
   execution: (params = {}) => {

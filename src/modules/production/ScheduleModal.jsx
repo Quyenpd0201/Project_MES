@@ -12,9 +12,11 @@ export function ScheduleModal({ lookups, order, onClose, onSaved }) {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const onCloseRef = useRef(onClose); onCloseRef.current = onClose;
+  const knownCodesRef = useRef([]); // mã dòng đã tải — gửi kèm khi Lưu để không xóa nhầm cuộn từ cân
 
   useEffect(() => {
     production.getTasks(order.id).then((d) => {
+      knownCodesRef.current = d.map((t) => t.task_code);
       setTasks(d);
       setLoading(false);
     }).catch(e => { toast.error("Lỗi tải phân công: " + e.message); onCloseRef.current(); });
@@ -27,7 +29,7 @@ export function ScheduleModal({ lookups, order, onClose, onSaved }) {
     savingRef.current = true;
     setSaving(true);
     try {
-      await production.saveTasks(order.id, tasks.filter(t => t.stage));
+      await production.saveTasks(order.id, tasks.filter(t => t.stage), knownCodesRef.current);
       toast.success("Lưu lịch phân công thành công");
       onSaved();
     } catch (e) {

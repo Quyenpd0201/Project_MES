@@ -22,6 +22,7 @@ const PermissionsModule = lazy(() => import("./src/modules/auth/PermissionEditor
 const RolesModule = lazy(() => import("./src/modules/auth/Roles.jsx"));
 const ProductionModule = lazy(() => import("./src/modules/production/Production.jsx"));
 const ExecutionModule = lazy(() => import("./src/modules/production/Execution.jsx"));
+const ScaleStation = lazy(() => import("./src/modules/production/ScaleStation.jsx"));
 const PlanningModule = lazy(() => import("./src/modules/production/Planning.jsx"));
 const OrderStatusModule = lazy(() => import("./src/modules/production/Planning.jsx").then((m) => ({ default: m.OrderStatusModule })));
 const WorkScheduleModule = lazy(() => import("./src/modules/production/WorkSchedule.jsx"));
@@ -198,6 +199,7 @@ export default function MesApp() {
                 onExit={prodOrderBack ? () => { const b = prodOrderBack; setProdOrderBack(null); navigate(b); } : null} /> : loadingEl} />
               <Route path="/orderstatus" element={lookups ? <OrderStatusModule lookups={lookups} onOpenOrder={goProductionOrder} /> : loadingEl} />
               <Route path="/execution" element={needLookups(ExecutionModule)} />
+              <Route path="/scale" element={needLookups(ScaleStation)} />
               <Route path="/scrap" element={<ScrapModule onOpenOrder={goProductionOrder} />} />
               {/* P2-09: route của extension đang bật (tái chế…) — tắt thì không dựng, như trang không tồn tại */}
               {extRoutes(appSettings).map(({ path, Component }) => <Route key={path} path={path} element={<Component />} />)}

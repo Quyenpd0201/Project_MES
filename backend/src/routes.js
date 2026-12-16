@@ -10,6 +10,8 @@ extensions.load();
 
 // ---- Public Routes ----
 router.use('/auth', require('./modules/auth/auth.route'));
+// Cân cuộn Thổi: bộ chuyển cân gửi gói vào đây — xác thực bằng khóa thiết bị (X-Scale-Key), không phải tài khoản.
+router.use('/scale-ingest', require('./modules/production/scaleIngest.route'));
 
 // ========================================================
 // Toàn bộ route bên dưới yêu cầu xác thực hợp lệ
@@ -30,6 +32,7 @@ router.use('/', require('./modules/production/planning.route'));
 router.use('/', require('./modules/inventory/inventory.route'));
 router.use('/', require('./modules/production/dashboard.route'));
 router.use('/', require('./modules/production/report.route'));
+router.use('/', require('./modules/production/scale.route'));
 // P2-09: route của extension (tái chế nhựa…) — gắn ĐÚNG chỗ cũ (sau requireAuth), qua cổng bật/tắt
 // theo cấu hình: tắt thì 404 như route không tồn tại.
 extensions.mountRoutes(router);

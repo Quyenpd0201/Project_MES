@@ -24,6 +24,9 @@ const PUBLIC_ROUTES = new Set([
   // vì đây là cửa duy nhất để tài khoản đang bị bắt đổi mật khẩu (S1-26) thoát ra. Vẫn an toàn:
   // controller đòi đúng mật khẩu HIỆN TẠI và chỉ sửa được chính req.userId, không sửa được của ai khác.
   'POST /api/auth/change-password',
+  // Cân cuộn Thổi (2026-12-16): bộ chuyển cân không có tài khoản người dùng. Xác thực bằng khóa thiết bị
+  // riêng từng trạm (X-Scale-Key, lưu băm) — sai khóa → 401, xem tests/scale.ingest.api.test.js.
+  'POST /api/scale-ingest/:code',
 ]);
 
 /** Mount path của một layer router (Express 4 giữ ở regexp). */

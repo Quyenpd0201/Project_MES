@@ -3222,3 +3222,70 @@ BEGIN
   END IF;
 END $$;
 -- ---------------------------------------------------------------------
+-- 50) CÂN CUỘN THỔI (2026-12-16 — spec docs/ai/specs/2026-12-16-can-cuon-thoi.md, plan T1)
+--   Cân gửi 1 gói khi công nhân bấm nút → tạo 1 dòng Thổi (production_tasks) cho LSX đang gắn với trạm.
+--   Cân CHỈ thay việc gõ tay: không có cột tổng riêng, tổng / tồn vẫn tính từ production_tasks như cũ.
+--   • scale_stations: danh mục trạm; device_key_hash = băm khóa thiết bị (không lưu khóa gốc).
+--   • scale_bindings: trạm ↔ LSX (+ máy, công nhân). Mỗi trạm tối đa 1 bản ghi ACTIVE (UNIQUE từng phần).
+--   • scale_readings: nhật ký MỌI gói nhận được (kể cả hỏng / chưa gán / bị từ chối) → không mất số cân.
+--   • production_tasks.source: 'manual' (gõ tay, mặc định — dữ liệu cũ giữ nguyên) | 'scale' (từ cân).
+--   Gỡ (chạy tay): DROP TABLE public.scale_readings; DROP TABLE public.scale_bindings; DROP TABLE public.scale_stations;
+--       ALTER TABLE public.production_tasks DROP COLUMN IF EXISTS source;
+CREATE TABLE IF NOT EXISTS public.scale_stations (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code            varchar(30)  NOT NULL UNIQUE,
+  name            varchar(100) NOT NULL,
+  is_active       boolean      NOT NULL DEFAULT TRUE,
+  device_key_hash varchar(128),
+  parser_config   jsonb        NOT NULL DEFAULT '{}'::jsonb,
+  min_weight_kg   numeric(10,3) NOT NULL DEFAULT 0.1 CHECK (min_weight_kg >= 0),
+  last_packet_at  timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.scale_bindings (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  station_id          uuid NOT NULL REFERENCES public.scale_stations(id),
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id),
+  machine_id          uuid REFERENCES public.machines(id),
+  assigned_worker     varchar(100),
+  assigned_worker_id  uuid,
+  status              varchar(10) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'RELEASED')),
+  bound_by            uuid REFERENCES public.users(id),
+  bound_at            timestamptz NOT NULL DEFAULT now(),
+  released_by         uuid REFERENCES public.users(id),
+  released_at         timestamptz,
+  release_reason      varchar(20) CHECK (release_reason IN ('MANUAL', 'FORCE', 'ORDER_CLOSED')),
+  release_note        text
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_scale_bindings_active ON public.scale_bindings (station_id) WHERE status = 'ACTIVE';
+CREATE INDEX IF NOT EXISTS idx_scale_bindings_order ON public.scale_bindings (production_order_id);
+CREATE TABLE IF NOT EXISTS public.scale_readings (
+  id            bigserial PRIMARY KEY,
+  station_id    uuid NOT NULL REFERENCES public.scale_stations(id),
+  binding_id    uuid REFERENCES public.scale_bindings(id),
+  weight_kg     numeric(10,3),
+  raw_frame     text NOT NULL,
+  result        varchar(12) NOT NULL CHECK (result IN ('CREATED', 'UNASSIGNED', 'REJECTED', 'PARSE_ERROR', 'DISMISSED')),
+  reject_reason text,
+  task_id       uuid REFERENCES public.production_tasks(id) ON DELETE SET NULL,
+  received_at   timestamptz NOT NULL DEFAULT now(),
+  assigned_by   uuid REFERENCES public.users(id),
+  assigned_at   timestamptz
+);
+CREATE INDEX IF NOT EXISTS idx_scale_readings_station ON public.scale_readings (station_id, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scale_readings_pending ON public.scale_readings (received_at DESC) WHERE result IN ('UNASSIGNED', 'REJECTED');
+ALTER TABLE public.production_tasks ADD COLUMN IF NOT EXISTS source varchar(10) NOT NULL DEFAULT 'manual';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'production_tasks_source_check') THEN
+    ALTER TABLE public.production_tasks ADD CONSTRAINT production_tasks_source_check CHECK (source IN ('manual', 'scale'));
+  END IF;
+END $$;
+-- ---------------------------------------------------------------------
+-- 51) MÃ DÒNG PHÂN CÔNG CHỈ TĂNG (2026-12-16 — review cân cuộn, chủ dự án chốt)
+--   Trước đây mã dòng {LSX}-{n} lấy theo số đuôi lớn nhất ĐANG CÓ → xóa dòng cuối rồi thêm dòng (gõ tay hoặc cân)
+--   thì số cũ bị cấp lại; màn đang mở (còn giữ mã cũ) bấm Lưu sẽ xóa / ghi đè nhầm dòng mới.
+--   last_task_no = số đuôi lớn nhất đã từng cấp cho lệnh. Dữ liệu cũ để 0: code lấy GREATEST với số đuôi đang có.
+--   Gỡ (chạy tay): ALTER TABLE public.production_orders DROP COLUMN IF EXISTS last_task_no;
+ALTER TABLE public.production_orders ADD COLUMN IF NOT EXISTS last_task_no integer NOT NULL DEFAULT 0;
+-- ---------------------------------------------------------------------

@@ -28,6 +28,7 @@ export function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpe
 
   // Phân công (lệnh nhỏ): công đoạn + sản lượng + máy + ca + đội
   const [tasks, setTasks] = useState([]);
+  const knownCodesRef = useRef(null); // mã dòng phân công đã tải từ server — gửi kèm khi Lưu (không xóa nhầm cuộn từ cân)
   const [taskSeq, setTaskSeq] = useState(1);
   const [collapsed, setCollapsed] = useState({}); // { [stage]: true } = đang thu gọn
   const toggleStage = (s) => setCollapsed((c) => ({ ...c, [s]: !c[s] }));
@@ -67,7 +68,7 @@ export function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpe
       let row;
       if (prev) {
         const { id, task_code, roll_code, ...rest } = prev; // eslint-disable-line no-unused-vars -- mã cuộn do server cấp cho dòng mới
-        row = { ...rest, _k: taskSeq, status: "Chờ", actual_qty: "", scrap_qty: "" };
+        row = { ...rest, _k: taskSeq, status: "Chờ", actual_qty: "", scrap_qty: "", source: "manual" }; // dòng thêm tay, không chép nguồn "cân"
       } else {
         row = { _k: taskSeq, stage, quantity: "", actual_qty: "", scrap_qty: "", machine_id: "", shift: "", planned_date: "", planned_end_date: "", assigned_team: "", assigned_worker: "", assigned_worker_id: "", status: "Chờ", output_product_id: "", _auto: true };
       }
@@ -302,10 +303,11 @@ export function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpe
       const names = [...new Set([...(lookups.finishingOptions || []), ...saved.keys()])];
       setFinishing(names.map((name) => ({ name, checked: saved.get(name) || false })));
       production.getTasks(editId).then((rows) => {
+        knownCodesRef.current = (rows || []).map((t) => t.task_code);
         if (rows && rows.length) {
           const hasCut = rows.some((t) => t.stage === "Cắt");
           setTasks(withAutoOutputs(rows.map((t, i) => ({
-            _k: i + 1, id: t.id, task_code: t.task_code, roll_code: t.roll_code || "", stage: t.stage, quantity: t.quantity, actual_qty: t.actual_qty ?? "", scrap_qty: t.scrap_qty ?? "",
+            _k: i + 1, id: t.id, task_code: t.task_code, roll_code: t.roll_code || "", source: t.source || "manual", stage: t.stage, quantity: t.quantity, actual_qty: t.actual_qty ?? "", scrap_qty: t.scrap_qty ?? "",
             machine_id: t.machine_id || "", shift: t.shift || "",
             planned_date: t.planned_date?.slice(0, 10) || "", planned_end_date: t.planned_end_date?.slice(0, 10) || "",
             assigned_team: t.assigned_team || "", assigned_worker: t.assigned_worker || "", assigned_worker_id: t.assigned_worker_id || "", status: t.status,
@@ -467,7 +469,7 @@ export function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpe
           catch (e) { toast.error(`Chưa lưu gì — danh sách NVL bị từ chối: ${e.message}`, { duration: 8000 }); return; }
         }
         await production.update(editId, { ...rest, mix_ratio: mixRatio, finishing }); // các trường (kể cả SL mới), chưa đụng status
-        await production.saveTasks(editId, tasks.filter((t) => t.stage)); // recompute status theo tiến độ + SL mới
+        await production.saveTasks(editId, tasks.filter((t) => t.stage), knownCodesRef.current ?? undefined); // recompute status theo tiến độ + SL mới
         const updated = statusChanged ? await production.update(editId, { status }) : null; // áp status thủ công cuối cùng → thắng recompute
         // Lệnh vừa hủy: danh sách NVL do hệ thống xử lý (phiếu chờ hủy / phiếu trả), không ghi đè
         if (status !== 'Đã hủy' && !matsFirst && !(await saveMats(editId))) { setEditing(true); return; } // giữ form + danh sách NVL để sửa
@@ -528,7 +530,7 @@ export function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpe
     if (completing) return;
     setCompleting(true);
     try {
-      await production.saveTasks(editId, tasks.filter((t) => t.stage));
+      await production.saveTasks(editId, tasks.filter((t) => t.stage), knownCodesRef.current ?? undefined);
       const cutCodes = tasks.filter((t) => codes.includes(t.task_code) && t.stage === 'Cắt').map((t) => t.task_code);
       const blowCodes = codes.filter((c) => !cutCodes.includes(c));
       const items = [
@@ -1017,6 +1019,9 @@ export function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpe
                               {/* Mã cuộn của dòng (server cấp khi lưu); dòng cũ / chưa lưu không có mã → để trống */}
                               <span className="flex items-center gap-1 min-w-0">
                                 {rowLocked && <Lock size={13} className="text-emerald-600 shrink-0" aria-hidden="true" />}
+                                {t.source === "scale" && (
+                                  <span className="text-[10px] px-1 py-0.5 rounded font-medium bg-blue-50 text-blue-700 border border-blue-200 shrink-0" title="Số kg ghi từ cân điện tử">Cân</span>
+                                )}
                                 {/* Hiện ĐỦ mã cuộn (chủ dự án yêu cầu): ô hẹp thì xuống dòng ngay trước phần đuôi _1_001, không cắt "…" */}
                                 {t.roll_code && (() => {
                                   const tail = rollTail(t.roll_code);

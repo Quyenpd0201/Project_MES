@@ -109,6 +109,8 @@ test('MỌI route sau requireAuth đều trả 403 PASSWORD_CHANGE_REQUIRED khi 
   // Tự đọc bảng route của Express → thêm route mới mà quên chốt là ĐỎ ngay (như authz.routes.test.js).
   const EXEMPT = new Set([
     'POST /api/auth/login', 'GET /api/auth/me', 'POST /api/auth/logout', `POST ${CHANGE}`,
+    // Cân cuộn Thổi: cửa của bộ chuyển cân, đứng TRƯỚC requireAuth, xác thực bằng khóa thiết bị — không có tài khoản người.
+    'POST /api/scale-ingest/:code',
   ]);
   const routes = allRoutes().filter(([m, p]) => p.startsWith('/api/') && !EXEMPT.has(`${m} ${p}`));
   assert.ok(routes.length > 50, `phải quét được nhiều route, chỉ thấy ${routes.length}`);

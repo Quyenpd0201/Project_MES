@@ -15,6 +15,7 @@ const { clientMessage } = require('../../core/lib/validate'); // 500: câu chung
 const notUuid = (res, id) => (UUID_RE.test(String(id || '')) ? false : (res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' }), true));
 const { recomputeOrder } = require('./orderRecompute');
 const { machineBlockMessage } = require('./scheduleService');
+const { actualCapMessage, lastTaskNo, saveLastTaskNo } = require('./rollTaskService'); // dùng chung với cân cuộn (luật 10)
 
 // L59: SL thực / SL phế của một lần phải là số ≥ 0 (rỗng/null = chưa nhập → bỏ qua).
 // Số âm làm backflush trừ kho (delta âm), lách được trần 150% và làm sai báo cáo phế/KPI.
@@ -196,13 +197,18 @@ exports.saveTasks = async (req, res) => {
     // Kiểm tra BẤT BIẾN trước ràng buộc cấu trúc/150% để thông báo đúng việc "không xóa dòng đã hoàn thành".
     const prevRows = (await client.query(
       `SELECT task_code, stage, quantity, actual_qty, scrap_qty, machine_id, shift, planned_date,
-              planned_end_date, assigned_team, assigned_worker, status, seq, note, assigned_worker_id, posted_qty, output_product_id, roll_code
+              planned_end_date, assigned_team, assigned_worker, status, seq, note, assigned_worker_id, posted_qty, output_product_id, roll_code, source
        FROM production_tasks WHERE production_order_id = $1`, [poId])).rows;
     const doneByCode = new Map(prevRows.filter(r => r.status === 'Hoàn thành').map(r => [r.task_code, r]));
-    let maxSuffix = 0;
-    for (const r of prevRows) { const m = /-(\d+)$/.exec(r.task_code || ''); if (m) maxSuffix = Math.max(maxSuffix, Number(m[1])); }
+    let maxSuffix = await lastTaskNo(client, poId, prevRows); // mã dòng chỉ tăng — số đã xóa không cấp lại
 
     const incomingCodes = new Set(tasks.filter((t) => t.task_code).map((t) => t.task_code));
+    // Cân cuộn (T3): cuộn từ cân có thể được thêm SAU khi màn hình đã tải → vắng khỏi payload không có nghĩa là
+    // người dùng muốn xóa. Chỉ xóa cuộn cân mà client ĐÃ THẤY (known_codes). Client cũ không gửi known_codes
+    // → giữ mọi cuộn cân vắng mặt. Cuộn được giữ vẫn tính vào trần 150%.
+    const knownCodes = new Set(Array.isArray(req.body.known_codes) ? req.body.known_codes : []);
+    const keptScaleRows = prevRows.filter((r) => r.source === 'scale' && r.status !== 'Hoàn thành'
+      && !incomingCodes.has(r.task_code) && !knownCodes.has(r.task_code));
     // Dòng đã hoàn thành không được xóa (phải còn trong payload).
     const removedDone = [...doneByCode.keys()].filter((code) => !incomingCodes.has(code));
     if (removedDone.length) {
@@ -241,9 +247,9 @@ exports.saveTasks = async (req, res) => {
     const badPlan = tasks.find(t => (Number(t.quantity) || 0) > cap + 1e-6);
     if (badPlan) return bail(400, `Sản lượng một lần (${badPlan.stage} ${Number(badPlan.quantity)}) vượt quá 150% SL cần sản xuất (${po.quantity} → tối đa ${cap}).`);
     const actByStage = {};
-    tasks.forEach(t => { actByStage[t.stage] = (actByStage[t.stage] || 0) + (Number(t.actual_qty) || 0); });
-    const badAct = Object.entries(actByStage).find(([, s]) => s > cap + 1e-6);
-    if (badAct) return bail(400, `SL thực cộng dồn công đoạn ${badAct[0]} (${badAct[1]}) vượt quá 150% SL cần sản xuất (${po.quantity} → tối đa ${cap}).`);
+    [...tasks, ...keptScaleRows].forEach(t => { actByStage[t.stage] = (actByStage[t.stage] || 0) + (Number(t.actual_qty) || 0); });
+    const badAct = actualCapMessage(po.quantity, actByStage);
+    if (badAct) return bail(400, badAct);
 
     // E2: máy "Bảo trì" không được phân công cho dòng mới / dòng đổi máy (dòng cũ giữ nguyên máy thì bỏ qua)
     const prevMachine = new Map(prevRows.map((r) => [r.task_code, r.machine_id]));
@@ -256,6 +262,7 @@ exports.saveTasks = async (req, res) => {
     // Trước đây DELETE hết rồi INSERT lại → id đổi → PUT /production/tasks/<id cũ> 404.
     const keepCodes = new Set();
     for (const t of tasks) if (t.task_code && prevMachine.has(t.task_code)) keepCodes.add(t.task_code);
+    for (const r of keptScaleRows) keepCodes.add(r.task_code);
     await client.query(
       `DELETE FROM production_tasks WHERE production_order_id = $1 AND task_code <> ALL($2::text[])`, [poId, [...keepCodes]]);
     const used = new Set(); // 1 task_code chỉ cập nhật 1 lần (payload lỡ gửi trùng mã → dòng sau thành dòng mới)
@@ -300,6 +307,10 @@ exports.saveTasks = async (req, res) => {
       }
       n++;
     }
+    for (const r of keptScaleRows) { // cuộn cân được giữ xếp sau các dòng trong payload
+      await client.query(`UPDATE production_tasks SET seq = $3 WHERE production_order_id = $1 AND task_code = $2`, [poId, r.task_code, n++]);
+    }
+    await saveLastTaskNo(client, poId, maxSuffix);
     await recomputeOrder(client, poId);
     await client.query('COMMIT');
     res.json({ message: 'Đã lưu phân công', count: tasks.length });
