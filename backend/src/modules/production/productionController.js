@@ -860,8 +860,8 @@ exports.executionTasks = async (req, res) => {
     if (q)      { where.push(`(po.order_code ILIKE $${i} OR p.product_name ILIKE $${i} OR p.product_code ILIKE $${i})`); params.push(`%${q}%`); i++; }
     const { rows } = await db.query(`
       SELECT t.id, t.task_code, t.stage, t.quantity, t.actual_qty, t.scrap_qty, t.status, t.shift,
-             t.planned_date, t.planned_end_date, t.assigned_team, t.assigned_worker, t.assigned_worker_id,
-             -- tổng kg các cuộn đã ghi trên mobile từ dòng việc này (record-rolls) — để mobile hiện đúng 'đã sản xuất'
+             t.planned_date, t.planned_end_date, t.assigned_team, t.assigned_worker, t.assigned_worker_id, -- blow_pending: còn dòng Thổi chưa xong → tablet khóa việc Cắt (chốt 2026-12-17)
+             EXISTS (SELECT 1 FROM production_tasks b WHERE b.production_order_id = t.production_order_id AND b.stage = 'Thổi' AND b.status NOT IN ('Hoàn thành','Đã hủy')) AS blow_pending, -- tổng kg các cuộn đã ghi trên mobile từ dòng việc này (record-rolls) — để mobile hiện đúng 'đã sản xuất'
              (SELECT COALESCE(SUM(r.actual_qty), 0) FROM production_tasks r
                WHERE r.production_order_id = t.production_order_id AND r.note = 'Cuộn ghi trên mobile — việc ' || t.task_code) AS roll_qty,
              m.name AS machine_name,
