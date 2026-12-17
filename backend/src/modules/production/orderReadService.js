@@ -58,6 +58,17 @@ const SELECT_JOIN = `
   LEFT JOIN sales_orders so ON so.id = po.sales_order_id
 `;
 
+// Thứ tự danh sách lệnh (tham số ?sort=):
+//  default   — ưu tiên Cao → Trung bình → còn lại, rồi lệnh tạo sau trước. Lịch SX / Trạm cân / Tem QR dùng.
+//  code_desc — màn Lệnh sản xuất (chốt 2026-12-17): CHỈ theo mã lệnh, mã lớn trước, so theo SỐ
+//              (LSX100000 trước LSX99999); mã không dạng LSX+chữ số xuống cuối.
+const LSX_CODE = `po.order_code ~ '^LSX[0-9]{1,18}$'`;
+const LIST_SORTS = {
+  default: `CASE WHEN po.priority = 'Cao' THEN 1 WHEN po.priority = 'Trung bình' THEN 2 ELSE 3 END, po.created_at DESC`,
+  code_desc: `CASE WHEN ${LSX_CODE} THEN substr(po.order_code, 4)::bigint END DESC NULLS LAST, po.order_code DESC, po.created_at DESC`,
+};
+exports.LIST_SORTS = LIST_SORTS;
+
 exports.list = async (req, res) => {
   try {
     const where = ['po.is_deleted = FALSE'];
@@ -89,7 +100,8 @@ exports.list = async (req, res) => {
     const scopeCond = getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team', params });
     where.push(`(${scopeCond})`);
 
-    const sql = `${SELECT_JOIN} WHERE ${where.join(' AND ')} ORDER BY CASE WHEN po.priority = 'Cao' THEN 1 WHEN po.priority = 'Trung bình' THEN 2 ELSE 3 END, po.created_at DESC${pageSql}`;
+    const orderBy = Object.hasOwn(LIST_SORTS, req.query.sort) ? LIST_SORTS[req.query.sort] : LIST_SORTS.default;   // chỉ nhận khóa có sẵn, không ghép giá trị người gửi
+    const sql = `${SELECT_JOIN} WHERE ${where.join(' AND ')} ORDER BY ${orderBy}${pageSql}`;
     const { rows } = await db.query(sql, params);
     res.json({ data: rows });
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy danh sách lệnh sản xuất' }); }

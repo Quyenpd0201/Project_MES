@@ -84,7 +84,7 @@ export default function ProductionModule({ lookups, focusId, onFocusConsumed, on
   const [listLoading, setListLoading] = useState(true);
   const load = useCallback(async () => {
     setListLoading(true);
-    try { setRows(await production.list(scope === "all" ? {} : { recent_days: 90 })); }
+    try { setRows(await production.list(scope === "all" ? { sort: "code_desc" } : { recent_days: 90, sort: "code_desc" })); }
     catch (e) { toast.error("Lỗi tải lệnh sản xuất: " + e.message); }
     finally { setListLoading(false); }
   }, [scope]);
