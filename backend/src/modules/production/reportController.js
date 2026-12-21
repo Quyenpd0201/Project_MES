@@ -3,6 +3,7 @@ const { upUnit } = require('../../core/lib/units');
 const { FINAL_STAGE_OF_TASK } = require('../../core/lib/finalStage');
 const { scrapByDay } = require('../../core/lib/scrapSummary');
 const { periodOutput, summarize } = require('../../core/lib/periodOutput');
+const { isYmd, directorPeriod } = require('../../core/lib/reportPeriod');
 const { getDataScope } = require('../../core/dataScope');
 const { SELECT_JOIN } = require('./productionController');
 const { hasAppPerm } = require('../../core/requireAuth');
@@ -569,16 +570,11 @@ exports.employeeTasks = async (req, res) => {
 const { canViewAmounts, moneyNoteFilter } = require('../../core/lib/money');
 const { receivableTotals, debtAgeSql } = require('../../core/lib/receivables');
 
-// GET /reports/director?period=week|month \u2014 B\u00e1o c\u00e1o t\u1ed5ng h\u1ee3p cho gi\u00e1m \u0111\u1ed1c (3 kh\u1ed1i)
+// GET /reports/director?period=week|month | ?from=&to= \u2014 B\u00e1o c\u00e1o t\u1ed5ng h\u1ee3p cho gi\u00e1m \u0111\u1ed1c (3 kh\u1ed1i)
 exports.director = async (req, res) => {
   try {
-    const period = req.query.period === 'week' ? 'week' : 'month';
-    const now = new Date();
-    let from;
-    if (period === 'week') { const d = new Date(now); const dow = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dow); from = d; }
-    else { from = new Date(now.getFullYear(), now.getMonth(), 1); }
-    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const f = ymd(from), t = ymd(now);
+    const { period, from: f, to: t, error } = directorPeriod(req.query);
+    if (error) return res.status(400).json({ message: error });
     const showAmt = canViewAmounts(req);
     // Công nợ: CÙNG hàm tổng với Dashboard / Báo cáo công nợ (core/lib/receivables.js → receivableTotals):
     // ngưỡng quá hạn = app_settings.debt_bad_days; đã thu = Σ phiếu thanh toán (+ lần thu cũ), gồm cả tiền trả trước.
@@ -852,11 +848,6 @@ exports.director = async (req, res) => {
 // Báo cáo sản lượng (/production/output) — kế hoạch chuyển kỳ, CÙNG hàm periodOutput với Báo cáo giám đốc (chốt 2026-11-13).
 // Lọc sản phẩm / đội / trạng thái ở máy chủ rồi tổng hợp bằng summarize() → web không tự cộng.
 // Phạm vi dữ liệu (nhà máy) áp ngay trong periodOutput. Báo cáo giám đốc xem toàn xưởng (không áp phạm vi).
-const isYmd = (v) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v || ''))) return false;
-  const d = new Date(`${v}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; // loại 2026-02-30, 2026-13-40
-};
 exports.output = async (req, res) => {
   try {
     const { from, to, product = '', team = '', status = '' } = req.query;
