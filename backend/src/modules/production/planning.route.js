@@ -4,7 +4,7 @@ const { requirePerm, requireAnyPerm } = require('../../core/requireAuth');
 const { uuidParam } = require('../../core/lib/validate');
 const planning = require('./planningController');
 const schedule = require('./scheduleController');
-const { requireAssign } = require('./stageScope');
+const { requireAssign } = require('../../core/lib/stageScope');
 
 router.param('taskId', uuidParam('Không tìm thấy việc'));
 

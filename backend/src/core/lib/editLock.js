@@ -57,6 +57,8 @@ function editLock({ entity, noun, table, children = [], ignore = [], idOf = (req
   async function assertHeld(conn, req, id, active = true) {
     if (await renew(conn, req, id, active)) return;
     await assertFree(conn, req, id);
+    const { rows: [row] } = await conn.query(`SELECT * FROM ${table} WHERE id = $1`, [rowId(id)]);
+    if (!row || row.is_deleted) throw err(404, `Không tìm thấy ${noun}`);
     throw err(409, `Bạn chưa vào chế độ Sửa hoặc đã hết quyền sửa ${noun} này. Hãy bấm Sửa rồi lưu lại (không thấy thì tải lại trang).`);
   }
 

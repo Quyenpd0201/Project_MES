@@ -19,6 +19,7 @@ const TABS = [
   { key: "employees", label: "Nhân viên & PIN" },
   { key: "devices", label: "Tablet chấm công" }, // [HR-G2]
 ];
+import { confirmDialog } from "../../confirmDialog.jsx";
 const KIND_LABEL = { XUONG: "Xưởng", PHONG: "Phòng", TO: "Tổ" };
 const KIND_OPTS = Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }));
 const STATUS_OPTS = [{ value: "Hoạt động", label: "Hoạt động" }, { value: "Không hoạt động", label: "Không hoạt động" }];
@@ -394,7 +395,7 @@ function HolidaysTab({ canEdit }) {
   const [busy, guard] = useSaving();
   if (err) return <LoadError message={`Không tải được ngày lễ (${err})`} onRetry={load} />;
   const remove = (r) => guard(async () => {
-    if (!window.confirm(`Xóa ngày lễ "${r.name}" (${fmtDate(r.date)})?`)) return;
+    if (!(await confirmDialog(`Xóa ngày lễ "${r.name}" (${fmtDate(r.date)})?`))) return;
     try { await hrConfig.deleteHoliday(r.id); toast.success(`Đã xóa ${r.name}`); load(); } catch (e) { toast.error(e.message); }
   });
   const columns = [
@@ -502,7 +503,7 @@ function DevicesTab({ canEdit }) {
   if (err) return <LoadError message={`Không tải được danh sách tablet (${err})`} onRetry={load} />;
   const unitOpts = (units.rows || []).filter((u) => u.status === "Hoạt động" && u.kind !== "TO").map((u) => ({ value: u.id, label: u.name }));
   const revoke = (r) => guard(async () => {
-    if (!window.confirm(`Thu hồi tablet "${r.name || "không tên"}"? Tablet sẽ không chấm công được nữa cho tới khi đăng ký lại.`)) return;
+    if (!(await confirmDialog(`Thu hồi tablet "${r.name || "không tên"}"? Tablet sẽ không chấm công được nữa cho tới khi đăng ký lại.`))) return;
     try { await hrConfig.revokeDevice(r.id); toast.success(`Đã thu hồi ${r.name || "tablet"}`); load(); } catch (e) { toast.error(e.message); }
   });
   const columns = [

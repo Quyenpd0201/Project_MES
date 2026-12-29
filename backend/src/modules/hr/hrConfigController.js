@@ -3,10 +3,10 @@
 // Mọi thao tác ghi: 1 transaction + ghi hr_audit_logs. Lọc nhân viên theo phạm vi qua hrScope.
 const crypto = require('crypto');
 const db = require('../../core/db');
-const { hashPassword } = require('../auth/authController');
+const { hashPassword } = require('../../core/requireAuth');
 const { hrScope, isEmployeeInScope, UUID_RE } = require('../../core/lib/hrScope');
 const { logHr } = require('../../core/lib/hrAudit');
-const { STAGES, openWorkError, unitFactory } = require('../production/stageScope'); // công đoạn của tổ, chặn chuyển khi còn việc
+const { STAGES, openWorkError, unitFactory } = require('../../core/lib/stageScope'); // công đoạn của tổ, chặn chuyển khi còn việc
 const { isTime } = require('../../core/lib/validate');
 const { canManageAllUnits } = require('../../core/lib/hrScope');
 const { hasAppPerm } = require('../../core/requireAuth');

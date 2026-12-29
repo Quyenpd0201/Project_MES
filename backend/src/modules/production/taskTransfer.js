@@ -3,7 +3,8 @@
 const { allocRollCode, ROLL_NOTE_PREFIX } = require('../../core/lib/rolls');
 const { roundQty } = require('../../core/lib/qty');
 const { assertCanRecordOutput } = require('./materialGate');
-const { stageError } = require('./stageScope');
+const { lastTaskNo, saveLastTaskNo } = require('./rollTaskService');
+const { stageError } = require('../../core/lib/stageScope');
 const production = require('./productionController');
 
 const rollNote = (code) => ROLL_NOTE_PREFIX + code;
@@ -44,9 +45,10 @@ async function moveRemaining(client, req, { po, t, actual, done, remaining }, { 
   let code = t.task_code, taskId = t.id;
   if (done > 0) {
     const { rows: [mx] } = await client.query(
-      `SELECT COALESCE(MAX(seq), 0)::int AS seq, COALESCE(MAX((substring(task_code from '-(\\d+)$'))::int), 0)::int AS suffix
-         FROM production_tasks WHERE production_order_id = $1`, [po.id]);
-    code = `${po.order_code}-${mx.suffix + 1}`;
+      'SELECT COALESCE(MAX(seq), 0)::int AS seq, array_agg(task_code) AS codes FROM production_tasks WHERE production_order_id = $1', [po.id]);
+    const no = (await lastTaskNo(client, po.id, mx.codes.map((task_code) => ({ task_code })))) + 1; // mã dòng chỉ tăng
+    await saveLastTaskNo(client, po.id, no);
+    code = `${po.order_code}-${no}`;
     if (actual > 0) {
       // SL ghi trên chính dòng việc: chốt dòng này cho người cũ / máy cũ (Hoàn thành + nhập kho), tạo dòng mới cho phần còn lại
       if (!t.machine_id || !t.assigned_worker) throw stageError(400, 'Việc này đã có sản lượng nhưng chưa gán máy / công nhân — nhờ quản lý bổ sung trên web trước.');

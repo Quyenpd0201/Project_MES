@@ -3,10 +3,10 @@ const db = require('../../core/db');
 const { UUID_RE } = require('../../core/lib/hrScope');
 const { isYmd } = require('../../core/lib/reportPeriod');
 const { gateErrorResponse } = require('./materialGate');
-const { STAGES, stageScope, canAssign, assertStage, stageError } = require('./stageScope');
+const { STAGES, stageScope, canAssign, assertStage, stageError } = require('../../core/lib/stageScope');
 const { machineOfStageSql } = require('./stageView');
 const { loadTask } = require('./taskTransfer');
-const { assertFree } = require('./orderLock');
+const { assertFree } = require('../../core/lib/orderLock');
 
 const MAX_DAYS = 62;
 const TODAY_SQL = `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;

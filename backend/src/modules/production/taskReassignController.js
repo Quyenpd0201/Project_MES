@@ -3,9 +3,9 @@ const db = require('../../core/db');
 const { stockErrorResponse } = require('../../core/lib/stock');
 const { UUID_RE } = require('../../core/lib/hrScope');
 const { gateErrorResponse } = require('./materialGate');
-const { stageScope, assertStage, stageError } = require('./stageScope');
+const { stageScope, assertStage, stageError } = require('../../core/lib/stageScope');
 const { loadTask, assertOpen, assertRemaining, moveRemaining } = require('./taskTransfer');
-const { assertFree } = require('./orderLock');
+const { assertFree } = require('../../core/lib/orderLock');
 const { checkMachine, clashWarning } = require('./scheduleController');
 
 // GET /api/production/tasks/:taskId/reassign — số đã làm / còn lại + những người nhận được việc này

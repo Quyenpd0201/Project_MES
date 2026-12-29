@@ -8,6 +8,7 @@ import { hrWorkday, hrAttendance } from "../../mesApi.js";
 import { inputCls, fmtDate, fmtDateTime, toast } from "../../ui.js";
 import { usePerm } from "../../perm.jsx";
 import { DayDetailModal, Badge, fmtMin } from "./DayDetail.jsx";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 const TABS = [
   { key: "punches", label: "Lần chấm cần xác nhận" },
@@ -95,7 +96,7 @@ function CorrectionsTab({ canApprove, onOpen }) {
   const [rejecting, setRejecting] = useState(null);
   if (err) return <LoadError message={`Không tải được (${err})`} onRetry={load} />;
   const act = (r, action) => guard(async () => {
-    if (action === "cancel" && !window.confirm(`Hủy yêu cầu sửa công của ${r.employee_name} (${fmtDate(r.work_date)})?`)) return;
+    if (action === "cancel" && !(await confirmDialog(`Hủy yêu cầu sửa công của ${r.employee_name} (${fmtDate(r.work_date)})?`))) return;
     try { await hrWorkday.decideCorrection(r.id, action); toast.success(action === "approve" ? "Đã duyệt sửa công — ngày công đã tính lại" : "Đã hủy yêu cầu"); load(); }
     catch (e) { toast.error(e.message); }
   });

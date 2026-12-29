@@ -232,7 +232,7 @@ exports.identify = async (req, res) => {
 // Tài khoản ↔ nhân viên qua employees.user_id. Trả về ĐÚNG dạng như identify (PIN) → consent / punch dùng lại nguyên.
 // Chống dò mật khẩu: dùng chung bộ đếm với màn đăng nhập (theo tài khoản + IP / tài khoản / IP) + bộ đếm sai theo tablet.
 exports.identifyAccount = async (req, res) => {
-  const { loginGuard, verifyPassword } = require('../auth/authController');
+  const { loginGuard, verifyPassword } = require('../../core/requireAuth');
   const username = typeof req.body?.username === 'string' ? req.body.username.trim().slice(0, 100) : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!username || !password) return res.status(400).json({ message: 'Vui lòng nhập tài khoản và mật khẩu' });

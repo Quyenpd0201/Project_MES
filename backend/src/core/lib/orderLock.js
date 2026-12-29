@@ -1,6 +1,6 @@
 // Khóa sửa lệnh sản xuất (docs/specs/khoa-sua-lenh-san-xuat.md) — cơ chế chung ở core/lib/editLock.js.
-const { editLock } = require('../../core/lib/editLock');
-const { ROLL_NOTE_PREFIX } = require('../../core/lib/rolls');
+const { editLock } = require('./editLock');
+const { ROLL_NOTE_PREFIX } = require('./rolls');
 const { stageError } = require('./stageScope');
 
 /** Dấu vân tay nội dung lệnh + phân công + NVL (bỏ qua cuộn đã ghi trên app) — biết lệnh có bị đổi trong lúc mất khóa không. */

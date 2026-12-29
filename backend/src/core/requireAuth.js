@@ -1,8 +1,68 @@
 // backend/middleware/requireAuth.js — xác thực Bearer token cho mọi request
-const { decodeToken, isSessionActive } = require('../modules/auth/authController');
+const auth = require('../modules/auth/authController');
+const { decodeToken, isSessionActive } = auth;
 const { calculateEffectivePermissions } = require('../modules/auth/roleController');
 const db = require('./db');
-const { runWithUser } = require('./requestContext');
+const { runWithUser, userName } = require('./requestContext');
+
+const CHANGE_PASSWORD_PATH = '/api/auth/change-password';
+/** Request này có đúng là route tự đổi mật khẩu? (so trên đường dẫn đầy đủ, bỏ query) */
+function isPasswordChangeRoute(req) {
+  return req.method === 'POST'
+    && String(req.originalUrl || '').split('?')[0].replace(/\/+$/, '') === CHANGE_PASSWORD_PATH;
+}
+
+// Chưa chạy migrate (thiếu cột must_change_password) thì KHÔNG để mọi request lỗi 500 — bỏ chốt
+// chặn và cảnh báo 1 lần, giống cách token_version/revoked_tokens đang làm ở authController.
+let warnedNoMustChange = false;
+const USER_SQL = (extra) => `
+  SELECT u.id, u.username, u.full_name, u.status, u.team, u.linked_worker,
+         COALESCE(u.permissions, '{}'::jsonb) AS user_permissions,
+         ${extra}
+         r.id AS role_id, r.name AS role_name,
+         COALESCE(r.is_admin, FALSE) AS is_admin,
+         -- P2-15: "dấu phiên bản" của bảng roles, lấy KÈM câu này (không thêm lượt gọi CSDL).
+         -- md5 trên (id, updated_at, is_deleted) của MỌI dòng — mọi thay đổi đã commit (sửa, thêm,
+         -- xóa mềm/cứng, ở BẤT KỲ tiến trình nào) đều đổi dấu. Không dùng max(updated_at): hai giao
+         -- dịch chồng nhau có thể commit lệch thứ tự thời gian. updated_at do trigger trg_roles_updated lo.
+         (SELECT md5(COALESCE(string_agg(r2.id::text || '|' || r2.updated_at::text || '|' || r2.is_deleted::text,
+                                         ',' ORDER BY r2.id), '')) FROM roles r2) AS roles_version
+   FROM users u LEFT JOIN roles r ON r.id = u.role_id
+   WHERE u.id = $1 AND u.is_deleted = FALSE AND u.status = 'Hoạt động'`;
+async function fetchUser(userId) {
+  try {
+    return await db.query(USER_SQL('COALESCE(u.must_change_password, FALSE) AS must_change_password,'), [userId]);
+  } catch (e) {
+    if (e.code !== '42703') throw e;
+    if (!warnedNoMustChange) {
+      warnedNoMustChange = true;
+      console.warn('[auth] Chưa migrate must_change_password — chốt bắt đổi mật khẩu đang TẮT. Chạy: npm run migrate');
+    }
+    return await db.query(USER_SQL(''), [userId]);
+  }
+}
+
+/**
+ * P2-15 — CACHE quyền hiệu lực theo role_id, gắn với "dấu phiên bản" của bảng roles.
+ * Dấu đổi → bỏ HẾT cache (vai trò kế thừa nhau: sửa cha thì con cũng đổi) rồi tính lại.
+ * KHÔNG dùng kiểu "xóa cache khi lưu quyền": cache nằm trong bộ nhớ TỪNG tiến trình — PRD chạy nhiều
+ * tiến trình thì thu hồi quyền ở tiến trình này, tiến trình khác vẫn cho dùng quyền cũ.
+ * Bản trong cache không bao giờ bị sửa: phía dưới luôn sao chép trước khi trộn quyền riêng của user.
+ * Không có dấu (vd đường chạy cũ) → tính thẳng, không cache.
+ */
+let permCache = { version: null, byRole: new Map() };
+let permComputed = 0;   // đếm số lần thật sự tính — cho test
+async function rolePermsCached(roleId, version) {
+  if (!version) { permComputed++; return calculateEffectivePermissions(roleId); }
+  if (permCache.version !== version) permCache = { version, byRole: new Map() };
+  const hit = permCache.byRole.get(roleId);
+  if (hit) return hit;
+  permComputed++;
+  const perms = await calculateEffectivePermissions(roleId);
+  // Chỉ lưu nếu trong lúc tính, cache chưa bị thay bởi phiên bản khác (request song song thấy dấu mới hơn).
+  if (permCache.version === version) permCache.byRole.set(roleId, perms);
+  return perms;
+}
 
 /**
  * Middleware xác thực phiên đăng nhập.
@@ -22,25 +82,29 @@ module.exports = async function requireAuth(req, res, next) {
     if (!(await isSessionActive(payload))) {
       return res.status(401).json({ message: 'Phiên đăng nhập đã kết thúc, vui lòng đăng nhập lại' });
     }
-    const { rows } = await db.query(
-      `SELECT u.id, u.username, u.full_name, u.status, u.team, u.linked_worker,
-              COALESCE(u.permissions, '{}'::jsonb) AS user_permissions,
-              r.id AS role_id, r.name AS role_name,
-              COALESCE(r.is_admin, FALSE) AS is_admin
-       FROM users u LEFT JOIN roles r ON r.id = u.role_id
-       WHERE u.id = $1 AND u.is_deleted = FALSE AND u.status = 'Hoạt động'`,
-      [userId]
-    );
+    const { rows } = await fetchUser(userId);
     if (!rows[0]) return res.status(401).json({ message: 'Tài khoản không tồn tại hoặc đã bị vô hiệu hóa' });
 
     req.userId = userId;
     req.user   = rows[0];
+
+    // S1-26 — Bắt đổi mật khẩu lần đầu. Chốt ở ĐÂY (backend) nên áp cho MỌI route đi qua
+    // requireAuth, kể cả route thêm sau này; không thể lách bằng cách gọi API trực tiếp.
+    // Miễn trừ duy nhất: chính route đổi mật khẩu — nếu chặn cả nó thì tài khoản bị khóa chết.
+    // (/auth/me và /auth/logout là route công khai, không đi qua requireAuth, nên vẫn gọi được.)
+    if (req.user.must_change_password && !isPasswordChangeRoute(req)) {
+      return res.status(403).json({
+        code: 'PASSWORD_CHANGE_REQUIRED',
+        message: 'Bạn phải đổi mật khẩu trước khi sử dụng hệ thống',
+      });
+    }
     
-    // Tính quyền hiệu lực (kế thừa từ role cha)
+    // Tính quyền hiệu lực (kế thừa từ role cha) — P2-15: lấy từ cache nếu bảng roles chưa đổi.
     let rolePerms = {};
     if (req.user.role_id) {
-      rolePerms = await calculateEffectivePermissions(req.user.role_id);
+      rolePerms = await rolePermsCached(req.user.role_id, req.user.roles_version);
     }
+    delete req.user.roles_version;   // chỉ dùng cho cache, không để lọt sang chỗ khác
 
     // Merge quyền riêng của user (ghi đè/bổ sung lên quyền của role)
     const customPerms = req.user.user_permissions || {};
@@ -55,7 +119,7 @@ module.exports = async function requireAuth(req, res, next) {
     
     req.user.permissions = merged;
     // K-16: phần còn lại của request chạy trong ngữ cảnh user → sổ cái kho ghi được người thực hiện
-    runWithUser({ id: req.user.id, name: req.user.full_name || req.user.username }, next);
+    runWithUser({ id: req.user.id, name: userName(req.user) }, next);
   } catch (err) {
     console.error('[requireAuth]', err);
     res.status(500).json({ message: 'Lỗi xác thực, vui lòng thử lại' });
@@ -154,3 +218,11 @@ module.exports.requireAnyPerm = (...pairs) => (req, res, next) => {
   if (pairs.some(([app, action]) => hasAppPerm(req, app, action))) return next();
   res.status(403).json({ message: 'Bạn không có quyền thực hiện thao tác này' });
 };
+
+// Mật khẩu / PIN và phiên riêng (tablet chấm công, máy chung của tổ): module khác lấy qua cửa này, không gọi thẳng module auth.
+for (const k of ['hashPassword', 'verifyPassword', 'loginGuard', 'decodeToken', 'isSessionActive', 'signScoped', 'decodeScoped', 'revokeSession']) {
+  module.exports[k] = auth[k];
+}
+
+/** CHỈ DÙNG TRONG TEST (P2-15): số lần thật sự tính quyền + phiên bản cache hiện tại. */
+module.exports._permCacheStats = () => ({ computed: permComputed, version: permCache.version, roles: permCache.byRole.size });

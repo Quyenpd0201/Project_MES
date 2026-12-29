@@ -5,7 +5,7 @@ import { ListHeader, usePager, DataTable, useSaving, DialogBehavior, confirmClos
 import { planning } from "../../mesApi.js";
 import { workersForStage, DEFAULT_STAGES, stageFactory } from "../../productionDefaults.js";
 import {  inputCls, fmt, fmtDate, statusClass , toast } from "../../ui.js";
-import ScheduleModal from "./ScheduleModal.jsx";
+import { ScheduleModal } from "./ScheduleModal.jsx";
 import { usePerm } from "../../perm.jsx";
 
 const ScheduleGantt = lazy(() => import("./ScheduleGantt.jsx")); // tab Lịch sản xuất (Gantt theo máy)

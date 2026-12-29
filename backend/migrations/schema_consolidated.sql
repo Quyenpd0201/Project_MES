@@ -1229,7 +1229,7 @@ CREATE INDEX idx_bl_mat ON public.bom_lines USING btree (material_id);
 -- Name: idx_bomlines_bom; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_bomlines_bom ON public.bom_lines USING btree (bom_id);
+-- (idx_bomlines_bom: bỏ 2026-12-08 — trùng idx_bl_bom, xem mục 47)
 
 
 --
@@ -1271,7 +1271,7 @@ CREATE INDEX idx_dni_dn ON public.delivery_note_items USING btree (delivery_note
 -- Name: idx_dni_note; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_dni_note ON public.delivery_note_items USING btree (delivery_note_id);
+-- (idx_dni_note: bỏ 2026-12-08 — trùng idx_dni_dn, xem mục 47)
 
 
 --
@@ -1537,7 +1537,7 @@ CREATE INDEX idx_soi_product ON public.sales_order_items USING btree (product_id
 -- Name: idx_stock_product; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_stock_product ON public.inventory_stock USING btree (product_id);
+-- (idx_stock_product: bỏ 2026-12-08 — trùng idx_ist_product, xem mục 47)
 
 
 --
@@ -2262,25 +2262,25 @@ CREATE TABLE IF NOT EXISTS public.recycling_rolls (
 ALTER TABLE public.daily_scrap_records ADD COLUMN IF NOT EXISTS employee_id uuid REFERENCES public.employees(id);
 ALTER TABLE public.daily_scrap_records ADD COLUMN IF NOT EXISTS recorder_name character varying;
 
-CREATE INDEX IF NOT EXISTS idx_dni_delivery_note        ON public.delivery_note_items (delivery_note_id);
+-- (idx_dni_delivery_note: bỏ 2026-12-08 — trùng idx_dni_dn, xem mục 47)
 CREATE INDEX IF NOT EXISTS idx_dni_sales_order_item     ON public.delivery_note_items (sales_order_item_id);
 CREATE INDEX IF NOT EXISTS idx_dn_customer              ON public.delivery_notes (customer_id);
-CREATE INDEX IF NOT EXISTS idx_dn_sales_order           ON public.delivery_notes (sales_order_id);
-CREATE INDEX IF NOT EXISTS idx_soi_sales_order          ON public.sales_order_items (sales_order_id);
+-- (idx_dn_sales_order: bỏ 2026-12-08 — trùng idx_dn_so, xem mục 47)
+-- (idx_soi_sales_order: bỏ 2026-12-08 — trùng idx_soi_order, xem mục 47)
 CREATE INDEX IF NOT EXISTS idx_soi_product              ON public.sales_order_items (product_id);
-CREATE INDEX IF NOT EXISTS idx_po_sales_order           ON public.production_orders (sales_order_id);
-CREATE INDEX IF NOT EXISTS idx_po_sales_order_item      ON public.production_orders (sales_order_item_id);
+-- (idx_po_sales_order: bỏ 2026-12-08 — trùng idx_po_so, xem mục 47)
+-- (idx_po_sales_order_item: bỏ 2026-12-08 — trùng idx_po_soi, xem mục 47)
 CREATE INDEX IF NOT EXISTS idx_po_product               ON public.production_orders (product_id);
 -- (idx_pt_production_order: bỏ 2026-11-13 — trùng idx_pt_po, xem mục 37)
 CREATE INDEX IF NOT EXISTS idx_pt_assigned_worker_id    ON public.production_tasks (assigned_worker_id);
-CREATE INDEX IF NOT EXISTS idx_pom_production_order     ON public.production_order_materials (production_order_id);
-CREATE INDEX IF NOT EXISTS idx_pom_material             ON public.production_order_materials (material_id);
-CREATE INDEX IF NOT EXISTS idx_stock_product            ON public.inventory_stock (product_id);
-CREATE INDEX IF NOT EXISTS idx_stock_location           ON public.inventory_stock (location_id);
-CREATE INDEX IF NOT EXISTS idx_trx_product              ON public.inventory_transactions (product_id);
-CREATE INDEX IF NOT EXISTS idx_trx_ref_code             ON public.inventory_transactions (ref_code);
-CREATE INDEX IF NOT EXISTS idx_osl_slip                 ON public.outbound_slip_lines (slip_id);
-CREATE INDEX IF NOT EXISTS idx_os_prod_order            ON public.outbound_slips (prod_order_id);
+-- (idx_pom_production_order: bỏ 2026-12-08 — trùng idx_pom_po, xem mục 47)
+-- (idx_pom_material: bỏ 2026-12-08 — trùng idx_pom_mat, xem mục 47)
+-- (idx_stock_product: bỏ 2026-12-08 — trùng idx_ist_product, xem mục 47)
+-- (idx_stock_location: bỏ 2026-12-08 — trùng idx_ist_location, xem mục 47)
+-- (idx_trx_product: bỏ 2026-12-08 — trùng idx_itx_product, xem mục 47)
+-- (idx_trx_ref_code: bỏ 2026-12-08 — trùng idx_itx_ref, xem mục 47)
+-- (idx_osl_slip: bỏ 2026-12-08 — trùng idx_obsl_slip, xem mục 47)
+-- (idx_os_prod_order: bỏ 2026-12-08 — trùng idx_obs_po, xem mục 47)
 CREATE INDEX IF NOT EXISTS idx_recroll_ticket           ON public.recycling_rolls (ticket_id);
 CREATE INDEX IF NOT EXISTS idx_dsi_record               ON public.daily_scrap_items (record_id);
 CREATE INDEX IF NOT EXISTS idx_locations_warehouse      ON public.locations (warehouse_id);
@@ -2643,12 +2643,12 @@ END $$;
 --     Danh sách đầy đủ + kiểm giá trị: backend/src/core/lib/settings.js (DEFS).
 INSERT INTO public.app_settings (key, value) VALUES
   ('vat_percent', '8'), ('urgent_days', '5'), ('priority_top', '5'), ('scrap_alert_percent', '5'),
-  ('schedule_lock_days', '3'), ('near_min_percent', '120'),
-  ('company_name', to_jsonb('CÔNG TY TNHH THƯƠNG MẠI SẢN XUẤT XNK BAO BÌ NGỌC AN THƯ'::text)),
-  ('company_tax', to_jsonb('0316748578'::text)),
-  ('company_address', to_jsonb('Số 8F3, Đường DD6, Khu Phố 4, P. Tân Hưng Thuận, Quận 12, TP.HCM'::text)),
-  ('company_phone', to_jsonb('0938 446 156'::text))
+  ('schedule_lock_days', '3'), ('near_min_percent', '120')
 ON CONFLICT (key) DO NOTHING;
+--     (P2-10, 2026-12-08: đã GỠ 4 dòng company_name/tax/address/phone khỏi đây — chúng ghi thông tin của
+--      khách hiện tại vào MỌI CSDL, kể cả CSDL mới của khách khác. CSDL đã chạy mục này từ 2026-10-21 vẫn
+--      GIỮ các dòng đã ghi (không xóa). Lưu ý: giá trị ghi ở đây từng KHÁC mặc định trong code — MST
+--      0316748578 / địa chỉ Quận 12 — nên PRD có thể đang in giá trị này; xem D25.)
 --  b) Kho: danh sách nhà máy thống nhất "Nhà máy thổi" / "Nhà máy cắt" (như Máy / Nhân viên).
 --     Kho đang ghi "Nhà máy 1/2/3" (giá trị cũ, không dùng cho phân quyền) → để trống (chủ dự án chốt).
 --     (2026-11-23) Đã bỏ UPDATE xóa nhà máy "Nhà máy 1/2/3" — đã chạy trên PRD, không chạy lại mỗi lần deploy.
@@ -3452,7 +3452,405 @@ BEGIN
 END $$;
 -- ---------------------------------------------------------------------
 -- ---------------------------------------------------------------------
--- 41) PHÂN QUYỀN THEO CÔNG ĐOẠN + GIAO LẠI VIỆC (2026-12-29, docs/specs/phan-quyen-cong-doan.md)
+-- 41) CHỐT & ĐÓNG LSX / ĐƠN HÀNG GIAO THIẾU CUỐI THÁNG (2026-12-01) — nền tảng (Đội A).
+--   Đơn 100 nhưng thực giao 89–98 là xong (gần đủ, hoặc khách không lấy thêm). Cuối tháng Admin
+--   rà danh sách lệnh chưa hoàn thành, duyệt rồi "Đóng" từng lệnh / từng đơn có kiểm soát.
+--   Mục này CHỈ dựng chỗ lưu; logic đóng ở đội B (LSX) / C (đơn hàng) / D (báo cáo) / E (UI).
+--   Quy ước mã dùng xuyên suốt (backend lưu mã không dấu, nhãn tiếng Việt ở frontend):
+--     close_reason : 'du_dung_sai' | 'khach_khong_lay' | 'khac'
+--     decision     : 'dong' | 'lam_tiep' | 'cho'          ("chưa xử lý" = KHÔNG CÓ DÒNG)
+
+-- 41.1) LỊCH SỬ CẤU HÌNH: mỗi lần một tham số ở màn Cài đặt ĐỔI THẬT thì ghi 1 dòng, trong cùng
+--   transaction với lần lưu (settingsController.save). Gửi lại cùng giá trị thì không ghi
+--   (màn Cài đặt gửi cả lô ~18 key mỗi lần Lưu → ghi hết sẽ thành log rác).
+--   old_value NULL + was_default = TRUE: trước đó chưa lưu, đang dùng mặc định của DEFS.
+--   Gỡ (chạy tay): DROP TABLE public.app_settings_log;
+CREATE TABLE IF NOT EXISTS public.app_settings_log (
+  id              bigserial PRIMARY KEY,
+  key             varchar(100) NOT NULL,
+  old_value       jsonb,
+  new_value       jsonb NOT NULL,
+  was_default     boolean NOT NULL DEFAULT FALSE,
+  changed_by      uuid,
+  changed_by_name varchar(150),
+  changed_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_app_settings_log_at ON public.app_settings_log (changed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_app_settings_log_key ON public.app_settings_log (key, changed_at DESC);
+
+-- 41.2) CỜ ĐÓNG THỦ CÔNG cho LỆNH SX và ĐƠN HÀNG. close_reason IS NULL = chưa đóng thủ công
+--   (lệnh / đơn tự Hoàn thành theo logic cũ KHÔNG ghi các cột này).
+--   Trigger po_status_dates (mục 37) xóa completed_at khi trạng thái rời 'Hoàn thành' nhưng KHÔNG
+--   chạm closed_* — việc xóa cờ đóng do API "Hủy hoàn thành" làm (đội B / C).
+--   sales_orders.status đã có 'Hoàn thành' trong CHECK sẵn → không phải sửa CHECK.
+--   KHÔNG thêm CHECK "closed_at IS NULL ⇔ close_reason IS NULL": dữ liệu cũ sửa tay nhiều, đội B/C tự bảo đảm.
+--   Gỡ (chạy tay):
+--     ALTER TABLE public.production_orders DROP CONSTRAINT IF EXISTS chk_po_close_reason;
+--     ALTER TABLE public.production_orders DROP COLUMN IF EXISTS close_reason, DROP COLUMN IF EXISTS close_note,
+--       DROP COLUMN IF EXISTS closed_by, DROP COLUMN IF EXISTS closed_by_name, DROP COLUMN IF EXISTS closed_at;
+--     ALTER TABLE public.sales_orders DROP CONSTRAINT IF EXISTS chk_so_close_reason;
+--     ALTER TABLE public.sales_orders DROP COLUMN IF EXISTS close_reason, DROP COLUMN IF EXISTS close_note,
+--       DROP COLUMN IF EXISTS closed_by, DROP COLUMN IF EXISTS closed_by_name, DROP COLUMN IF EXISTS closed_at,
+--       DROP COLUMN IF EXISTS unshipped_amount;
+--     ALTER TABLE public.sales_order_items DROP COLUMN IF EXISTS unshipped_qty;
+ALTER TABLE public.production_orders ADD COLUMN IF NOT EXISTS close_reason   varchar(20);
+ALTER TABLE public.production_orders ADD COLUMN IF NOT EXISTS close_note     text;
+ALTER TABLE public.production_orders ADD COLUMN IF NOT EXISTS closed_by      uuid;
+ALTER TABLE public.production_orders ADD COLUMN IF NOT EXISTS closed_by_name varchar(150);
+ALTER TABLE public.production_orders ADD COLUMN IF NOT EXISTS closed_at      timestamptz;
+ALTER TABLE public.sales_orders      ADD COLUMN IF NOT EXISTS close_reason   varchar(20);
+ALTER TABLE public.sales_orders      ADD COLUMN IF NOT EXISTS close_note     text;
+ALTER TABLE public.sales_orders      ADD COLUMN IF NOT EXISTS closed_by      uuid;
+ALTER TABLE public.sales_orders      ADD COLUMN IF NOT EXISTS closed_by_name varchar(150);
+ALTER TABLE public.sales_orders      ADD COLUMN IF NOT EXISTS closed_at      timestamptz;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_po_close_reason') THEN
+    ALTER TABLE public.production_orders ADD CONSTRAINT chk_po_close_reason
+      CHECK (close_reason IS NULL OR close_reason IN ('du_dung_sai', 'khach_khong_lay', 'khac'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_so_close_reason') THEN
+    ALTER TABLE public.sales_orders ADD CONSTRAINT chk_so_close_reason
+      CHECK (close_reason IS NULL OR close_reason IN ('du_dung_sai', 'khach_khong_lay', 'khac'));
+  END IF;
+END $$;
+--   Phần CHƯA GIAO lúc đóng đơn (R6 "giữ nguyên SL đặt; phần chưa giao lưu lại để báo cáo"):
+--   SỐ LƯỢNG lưu THEO TỪNG DÒNG — các dòng của một đơn có đơn vị khác nhau (KG / CÁI / CUỘN),
+--   cộng lại thành một số tổng là vô nghĩa (quy ước dự án: đơn vị luôn tách). Đơn vị lấy ở
+--   sales_order_items.unit. NULL = dòng của đơn chưa đóng.
+ALTER TABLE public.sales_order_items ADD COLUMN IF NOT EXISTS unshipped_qty numeric(14,2);
+--   TIỀN thì cộng được → 1 cột tổng giá trị phần chưa giao trên đơn, tiện cho đội C/D.
+--   Trước VAT, cùng cách tính của money.js. NULL = đơn chưa đóng.
+ALTER TABLE public.sales_orders ADD COLUMN IF NOT EXISTS unshipped_amount numeric(16,2);
+--   Index phần cho R8 / báo cáo lọc theo kỳ đóng (chỉ lệnh / đơn đã đóng, bảng nhỏ).
+CREATE INDEX IF NOT EXISTS idx_po_closed_at ON public.production_orders (closed_at, close_reason)
+  WHERE closed_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_so_closed_at ON public.sales_orders (closed_at, close_reason)
+  WHERE closed_at IS NOT NULL;
+
+-- 41.3) ĐỢT CHỐT CUỐI THÁNG: mỗi tháng 1 đợt; trong đợt, mỗi lệnh có nhiều nhất 1 dòng kết quả duyệt.
+--   "Chưa xử lý" = KHÔNG CÓ DÒNG (R5: "Hủy hoàn thành" xoá kết quả duyệt của tháng hiện tại).
+--   → N của bộ lọc "Chốt cuối tháng (N)" = số lệnh trong phạm vi không có dòng ở đợt tháng này (LEFT JOIN).
+--   Đợt các tháng cũ giữ nguyên làm lịch sử; lệnh duyệt "Làm tiếp"/"Chờ" tháng trước tính lại vào N tháng sau.
+--   period_month luôn là ngày 01 của tháng, tính theo giờ VN trên server.
+--   Gỡ (chạy tay): DROP TABLE public.production_closing_reviews; DROP TABLE public.production_closing_periods;
+CREATE TABLE IF NOT EXISTS public.production_closing_periods (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  period_month    date NOT NULL UNIQUE CONSTRAINT chk_pcp_month_first_day
+                    CHECK (date_trunc('month', period_month)::date = period_month),
+  created_by      uuid,
+  created_by_name varchar(150),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.production_closing_reviews (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  period_id           uuid NOT NULL REFERENCES public.production_closing_periods(id) ON DELETE CASCADE,
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id) ON DELETE CASCADE,
+  decision            varchar(20) NOT NULL CHECK (decision IN ('dong', 'lam_tiep', 'cho')),
+  reason              text,
+  snapshot            jsonb NOT NULL DEFAULT '{}'::jsonb,  -- SL kế hoạch / đã SX / đã giao / NVL còn lúc chốt
+  decided_by          uuid,
+  decided_by_name     varchar(150),
+  decided_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_pcr_period_order UNIQUE (period_id, production_order_id)
+);
+CREATE INDEX IF NOT EXISTS idx_pcr_order ON public.production_closing_reviews (production_order_id);
+
+-- 41.4) HAO HỤT NVL KHI ĐÓNG LỆNH (R5): còn NVL thì hệ thống sinh sẵn phiếu trả với số gợi ý theo
+--   tỉ lệ; người dùng sửa theo số cân thực tế rồi xác nhận (tồn chỉ cộng sau khi xác nhận, vẫn đi qua
+--   applyStock như phiếu trả thường). Phần chênh (đề xuất − thực trả) ghi hao hụt CÓ LÝ DO.
+--   Chênh trong ngưỡng app_settings.nvl_close_loss_percent → chỉ cần quyền production.close_period;
+--   vượt ngưỡng → bắt buộc production.approve_material_loss, lưu kèm người duyệt + thời điểm.
+--   Gỡ (chạy tay): DROP TABLE public.production_material_losses;
+--     ALTER TABLE public.material_returns DROP COLUMN IF EXISTS closing_production_order_id;
+--     ALTER TABLE public.material_return_items DROP COLUMN IF EXISTS suggested_qty;
+--   Phiếu trả do luồng "Đóng lệnh" sinh (NULL = phiếu trả thường / dữ liệu cũ).
+ALTER TABLE public.material_returns ADD COLUMN IF NOT EXISTS closing_production_order_id uuid
+  REFERENCES public.production_orders(id);
+--   Số gợi ý theo tỉ lệ lúc sinh phiếu, giữ lại để đối soát với số thực trả (NULL với phiếu thường).
+ALTER TABLE public.material_return_items ADD COLUMN IF NOT EXISTS suggested_qty numeric(14,2);
+CREATE TABLE IF NOT EXISTS public.production_material_losses (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id) ON DELETE CASCADE,
+  return_id           uuid REFERENCES public.material_returns(id) ON DELETE SET NULL,
+  product_id          uuid NOT NULL REFERENCES public.products(id),
+  unit                varchar(30),
+  suggested_qty       numeric(14,2) NOT NULL CHECK (suggested_qty >= 0),  -- số đề xuất theo tỉ lệ
+  returned_qty        numeric(14,2) NOT NULL CHECK (returned_qty  >= 0),  -- số thực trả (người dùng cân)
+  loss_qty            numeric(14,2) NOT NULL,        -- đề xuất − thực trả (âm = trả nhiều hơn đề xuất)
+  loss_percent        numeric(8,4),                  -- loss_qty / suggested_qty × 100; NULL khi đề xuất = 0
+  reason              text NOT NULL,                 -- lý do hao hụt, bắt buộc
+  threshold_percent   numeric(8,4),                  -- ngưỡng cấu hình lúc ghi (vết lịch sử)
+  requires_approval   boolean NOT NULL DEFAULT FALSE,
+  approved_by         uuid,
+  approved_by_name    varchar(150),
+  approved_at         timestamptz,
+  created_by          uuid,
+  created_by_name     varchar(150),
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_pml_approved CHECK (NOT requires_approval OR approved_by IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_pml_order  ON public.production_material_losses (production_order_id);
+CREATE INDEX IF NOT EXISTS idx_pml_return ON public.production_material_losses (return_id);
+--   Đơn vị viết hoa như mọi bảng khác (mục 33). Hàm đã NULLIF nên unit NULL vẫn an toàn.
+DROP TRIGGER IF EXISTS unit_upper ON public.production_material_losses;
+CREATE TRIGGER unit_upper BEFORE INSERT OR UPDATE OF unit ON public.production_material_losses
+  FOR EACH ROW EXECUTE FUNCTION public.trg_unit_upper();
+-- ---------------------------------------------------------------------
+-- 42) LỊCH SỬ ĐÓNG / "HỦY HOÀN THÀNH" ĐƠN HÀNG (R6, tiêu chí 9 — Đội C)
+--   Đóng đơn giao thiếu xoá cờ đóng khi "Hủy hoàn thành", nên phải có vết riêng để tra cứu.
+--   KHÔNG ghi vào sales_orders.note (trường người dùng nhập + in ra phiếu, họ sửa/xoá được).
+--   unshipped_snapshot: số chốt TỪNG DÒNG lúc đóng (đơn vị theo sales_order_items.unit) — tra được
+--     kể cả sau khi đơn đã mở lại và unshipped_qty đã về NULL.
+--   Luồng đóng đơn KHÔNG phát sinh giao dịch kho nào (tiêu chí 14) → bảng này chỉ là log.
+--   Gỡ (chạy tay): DROP TABLE public.sales_order_close_log;
+CREATE TABLE IF NOT EXISTS public.sales_order_close_log (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sales_order_id     uuid NOT NULL REFERENCES public.sales_orders(id) ON DELETE CASCADE,
+  action             varchar(10) NOT NULL CHECK (action IN ('close', 'reopen')),
+  close_reason       varchar(20),                   -- lý do lúc đóng; với 'reopen' = lý do của lần đóng bị huỷ
+  note               text,
+  unshipped_snapshot jsonb NOT NULL DEFAULT '[]'::jsonb,
+  acted_by           uuid,
+  acted_by_name      varchar(150),
+  acted_at           timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_socl_order ON public.sales_order_close_log (sales_order_id, acted_at DESC);
+-- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 43) BẮT ĐỔI MẬT KHẨU LẦN ĐẦU (S1-26)
+--   Tài khoản admin do ensureSeedAdmin tự tạo dùng mật khẩu mặc định nằm trong mã nguồn public,
+--   nên phải bắt đổi ngay lần đăng nhập đầu. Chốt chặn ở requireAuth (backend), không chỉ ẩn UI.
+--   TRUE = chưa đổi, mọi API nghiệp vụ trả 403 PASSWORD_CHANGE_REQUIRED cho tới khi đổi xong.
+--   Mặc định FALSE → dữ liệu cũ KHÔNG ai bị chặn ngoài ý muốn.
+--   Chỉ áp cho admin tự tạo; tài khoản do admin tạo cho nhân viên không bị bắt đổi (đã chốt 2026-12-02).
+--   Gỡ (chạy tay): ALTER TABLE public.users DROP COLUMN IF EXISTS must_change_password;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT FALSE;
+-- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 44) NGOẠI LỆ CẮT THIẾU CUỘN (Q4 / S1-24 — chủ dự án chốt 2026-12-03: CHO PHÉP, GHI NGOẠI LỆ)
+--   Công đoạn Cắt trước đây bị "TẠM BỎ CHẶN": kho BTP chỉ có 300 kg cuộn mà nhập 500 kg bao bì thì
+--   hệ thống vẫn nhập đủ 500 kg và chỉ trừ 300 kg — 200 kg thành phẩm sinh ra từ không khí, tồn kho
+--   và giá thành đều lệch. Vết duy nhất là console.warn, MẤT khi khởi động lại máy chủ.
+--   Chốt: vẫn cho cắt (xưởng phải chạy được: sai số cân, cuộn nhập sau...), nhưng mỗi lần phải để
+--   lại vết tra được: cần bao nhiêu / có bao nhiêu / thiếu bao nhiêu, lệnh nào, ai làm, lúc nào.
+--   Ghi trong CÙNG transaction với lần nhập kho → nhập kho rollback thì không để lại vết rác.
+--   Gỡ (chạy tay): DROP TABLE public.production_cut_exceptions;
+CREATE TABLE IF NOT EXISTS public.production_cut_exceptions (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id) ON DELETE CASCADE,
+  task_id             uuid REFERENCES public.production_tasks(id) ON DELETE SET NULL,
+  roll_product_id     uuid NOT NULL REFERENCES public.products(id),   -- cuộn đáng ra phải trừ
+  output_product_id   uuid REFERENCES public.products(id),            -- bao bì nhập ra
+  spec_key            varchar(200),                                   -- thông số đang cắt (khớp 100%)
+  specs               jsonb NOT NULL DEFAULT '{}'::jsonb,
+  unit                varchar(30),
+  required_qty        numeric(14,2) NOT NULL CHECK (required_qty  >= 0), -- cần để cắt
+  available_qty       numeric(14,2) NOT NULL CHECK (available_qty >= 0), -- cuộn thực có ở BTP
+  shortage_qty        numeric(14,2) NOT NULL CHECK (shortage_qty  >  0), -- cần − có (chỉ ghi khi > 0)
+  created_by          uuid,
+  created_by_name     varchar(150),
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pce_order ON public.production_cut_exceptions (production_order_id);
+CREATE INDEX IF NOT EXISTS idx_pce_date  ON public.production_cut_exceptions (created_at DESC);
+--   Đơn vị viết hoa như mọi bảng khác (mục 33).
+DROP TRIGGER IF EXISTS unit_upper ON public.production_cut_exceptions;
+CREATE TRIGGER unit_upper BEFORE INSERT OR UPDATE OF unit ON public.production_cut_exceptions
+  FOR EACH ROW EXECUTE FUNCTION public.trg_unit_upper();
+-- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 45) NHẬT KÝ ĐÓNG / HỦY ĐÓNG LỆNH SẢN XUẤT (Q3 / S1-22 — chủ dự án duyệt 2026-12-04)
+--   Trước đây: đóng lệnh ghi 5 cột cờ trên production_orders + 1 dòng production_closing_reviews;
+--   HỦY đóng đưa cả 5 cột về NULL và DELETE dòng duyệt → lệnh bị đóng rồi hủy KHÔNG còn dấu vết
+--   nào: không biết ai đóng, lúc nào, lý do gì, ai hủy. Mà hủy đóng làm ĐỔI SỐ báo cáo sản lượng
+--   của tháng đã chốt (chính API đang trả cảnh báo other_month về việc này).
+--   Bảng này CHỈ GHI THÊM: không UPDATE, không DELETE. Mỗi lần đóng/hủy đóng = 1 dòng, ghi trong
+--   CÙNG transaction với việc đóng/hủy → việc thành công thì chắc chắn có vết, rollback thì không
+--   để lại vết rác.
+--   review_snapshot: bản lưu ĐẦY ĐỦ dòng production_closing_reviews ngay TRƯỚC khi nó bị xóa.
+--   Lý do giữ DELETE ở bảng duyệt: 5 câu truy vấn màn chốt tháng LEFT JOIN bảng đó để biết
+--   "lệnh này đã quyết gì"; giữ lại dòng đã hủy sẽ hiện lệnh đã hủy đóng như vẫn còn quyết định
+--   "đóng". Bảng duyệt = trạng thái hiện tại, bảng này = lịch sử. Mỗi bảng một việc (xem D8).
+--   Gỡ (chạy tay): DROP TABLE public.production_closing_logs;
+CREATE TABLE IF NOT EXISTS public.production_closing_logs (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id) ON DELETE CASCADE,
+  order_code          varchar(50),                                    -- chép lại để đọc được cả khi lệnh bị xóa mềm
+  action              varchar(20) NOT NULL
+                        CHECK (action IN ('dong', 'huy_dong')),
+  close_reason        varchar(30),                                    -- lý do đóng (dòng huy_dong: lý do của lần đóng bị hủy)
+  close_note          text,
+  status_before       varchar(30),
+  status_after        varchar(30),
+  closed_at_before    timestamptz,                                    -- dòng huy_dong: lệnh đã đóng lúc nào
+  closed_by_name_before varchar(150),                                 -- dòng huy_dong: AI đã đóng (5 cột cờ sắp NULL)
+  affected_month      varchar(7),                                     -- tháng báo cáo bị ảnh hưởng, YYYY-MM
+  review_snapshot     jsonb NOT NULL DEFAULT '{}'::jsonb, -- bản lưu dòng duyệt trước khi xóa
+  created_by          uuid,
+  created_by_name     varchar(150),
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pcl_order ON public.production_closing_logs (production_order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pcl_date  ON public.production_closing_logs (created_at DESC);
+-- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 46) BÙ 4 CỘT CHO NHẬT KÝ ĐÓNG ĐƠN HÀNG (chủ dự án chốt 2026-12-05 — xem D9)
+--   Bảng sales_order_close_log (mục 42) đã ghi mỗi lần đóng / "hủy hoàn thành" đơn, trong cùng
+--   transaction. Nhưng dòng 'reopen' chỉ giữ LÝ DO của lần đóng bị hủy, KHÔNG giữ AI đã đóng và
+--   ĐÓNG LÚC NÀO — mà reopen đưa closed_by_name / closed_at trên sales_orders về NULL, nên hai
+--   thông tin đó mất hẳn. Đúng thứ cần nhất khi tra. Bù 4 cột cho bằng production_closing_logs.
+--   TẤT CẢ cho NULL: dữ liệu cũ trên PRD không có 4 giá trị này, migration phải chịu được (luật 12).
+--   KHÔNG có affected_month: đã dò 2026-12-05, hủy hoàn thành đơn KHÔNG đổi số báo cáo tháng nào
+--     (báo cáo đơn lọc theo so.order_date, không đọc closed_at; unshipped_amount không báo cáo nào
+--     đọc; mọi chỗ đếm status='Hoàn thành' đều trên production_orders). Lý lẽ đầy đủ ở plan §4.
+--   Gỡ (chạy tay): ALTER TABLE public.sales_order_close_log
+--     DROP COLUMN closed_at_before, DROP COLUMN closed_by_name_before,
+--     DROP COLUMN status_before, DROP COLUMN status_after;
+ALTER TABLE public.sales_order_close_log
+  ADD COLUMN IF NOT EXISTS closed_at_before      timestamptz,   -- dòng reopen: đơn đã đóng lúc nào
+  ADD COLUMN IF NOT EXISTS closed_by_name_before varchar(150),  -- dòng reopen: AI đã đóng
+  ADD COLUMN IF NOT EXISTS status_before         varchar(30),
+  ADD COLUMN IF NOT EXISTS status_after          varchar(30);
+-- ---------------------------------------------------------------------
+-- 47) BỎ 15 INDEX TRÙNG (P2-01 — chủ dự án duyệt 2026-12-08; audit 08 §2)
+--   14 nhóm: mỗi bản thừa GIỐNG HỆT bản giữ (cùng bảng, cùng MỘT cột, btree, không WHERE, không
+--   UNIQUE) → bỏ không đổi kết quả truy vấn nào; mỗi lần ghi bớt cập nhật một index vô ích.
+--   Dòng CREATE của bản thừa ở schema nền và ở mục 8 đã thay bằng ghi chú — nếu để nguyên, mục 8
+--   (CREATE IF NOT EXISTS) sẽ DỰNG LẠI chúng mỗi lần deploy rồi mục này lại xóa: vô ích, khóa bảng.
+--   THỨ TỰ: CREATE bản giữ TRƯỚC, rồi mới DROP bản thừa — phòng DB dựng từ lịch sử khác mà THIẾU
+--   bản giữ: xóa mù bản thừa sẽ làm bảng mất hẳn index trên cột đó. Chạy lại nhiều lần vẫn đúng.
+--   DROP INDEX khóa bảng chốc lát; các bảng vài nghìn dòng → mili giây.
+--   Gỡ (rollback): CREATE INDEX IF NOT EXISTS lại bản thừa theo đúng cặp bảng/cột dưới đây.
+CREATE INDEX IF NOT EXISTS idx_bl_bom        ON public.bom_lines (bom_id);
+DROP INDEX IF EXISTS public.idx_bomlines_bom;
+CREATE INDEX IF NOT EXISTS idx_dni_dn        ON public.delivery_note_items (delivery_note_id);
+DROP INDEX IF EXISTS public.idx_dni_note;
+DROP INDEX IF EXISTS public.idx_dni_delivery_note;
+CREATE INDEX IF NOT EXISTS idx_dn_so         ON public.delivery_notes (sales_order_id);
+DROP INDEX IF EXISTS public.idx_dn_sales_order;
+CREATE INDEX IF NOT EXISTS idx_ist_product   ON public.inventory_stock (product_id);
+DROP INDEX IF EXISTS public.idx_stock_product;
+CREATE INDEX IF NOT EXISTS idx_ist_location  ON public.inventory_stock (location_id);
+DROP INDEX IF EXISTS public.idx_stock_location;
+CREATE INDEX IF NOT EXISTS idx_itx_product   ON public.inventory_transactions (product_id);
+DROP INDEX IF EXISTS public.idx_trx_product;
+CREATE INDEX IF NOT EXISTS idx_itx_ref       ON public.inventory_transactions (ref_code);
+DROP INDEX IF EXISTS public.idx_trx_ref_code;
+CREATE INDEX IF NOT EXISTS idx_obsl_slip     ON public.outbound_slip_lines (slip_id);
+DROP INDEX IF EXISTS public.idx_osl_slip;
+CREATE INDEX IF NOT EXISTS idx_obs_po        ON public.outbound_slips (prod_order_id);
+DROP INDEX IF EXISTS public.idx_os_prod_order;
+CREATE INDEX IF NOT EXISTS idx_pom_po        ON public.production_order_materials (production_order_id);
+DROP INDEX IF EXISTS public.idx_pom_production_order;
+CREATE INDEX IF NOT EXISTS idx_pom_mat       ON public.production_order_materials (material_id);
+DROP INDEX IF EXISTS public.idx_pom_material;
+CREATE INDEX IF NOT EXISTS idx_po_soi        ON public.production_orders (sales_order_item_id);
+DROP INDEX IF EXISTS public.idx_po_sales_order_item;
+CREATE INDEX IF NOT EXISTS idx_po_so         ON public.production_orders (sales_order_id);
+DROP INDEX IF EXISTS public.idx_po_sales_order;
+CREATE INDEX IF NOT EXISTS idx_soi_order     ON public.sales_order_items (sales_order_id);
+DROP INDEX IF EXISTS public.idx_soi_sales_order;
+-- ---------------------------------------------------------------------
+-- 48) INDEX NGÀY CHO LỊCH SỬ KHO (P2-03 + phần còn lại của P2-02 — 2026-12-08)
+--   Màn lịch sử kho lọc theo ngày và xếp ORDER BY created_at DESC trên inventory_transactions —
+--   bảng lớn nhanh nhất. Điều kiện lọc đã đổi sang DẠNG KHOẢNG (core/lib/dates.js: vnDayStart /
+--   vnDayEnd) nên giờ mới dùng được index này; cách cũ ép kiểu cột nên index nào cũng vô dụng.
+--   (Phần index production_tasks(task_code) của P2-02 ĐÃ BỎ — không làm barcode, xem D16.)
+--   Gỡ: DROP INDEX IF EXISTS public.idx_itx_created_at;
+CREATE INDEX IF NOT EXISTS idx_itx_created_at ON public.inventory_transactions (created_at DESC);
+-- ---------------------------------------------------------------------
+-- 49) GIỮ THÔNG TIN CÔNG TY CỦA CSDL ĐANG CHẠY khi bỏ giá trị gõ cứng khỏi code (P2-10 — 2026-12-08)
+--   Trước P2-10, thông tin công ty in trên phiếu có MẶC ĐỊNH gõ cứng trong core/lib/settings.js. Nay mặc
+--   định là RỖNG (lõi không biết khách là ai). CSDL chưa từng lưu các ô này ở "Cài đặt hệ thống" mà vẫn
+--   dựa vào mặc định cũ thì phiếu in sẽ MẤT tên công ty → chép giá trị cũ vào app_settings:
+--     • CHỈ khi CSDL đã có dữ liệu nghiệp vụ (đơn hàng / lệnh SX) — CSDL mới của khách khác KHÔNG nhận;
+--     • KHÔNG ghi đè giá trị admin đã sửa (ON CONFLICT DO NOTHING).
+--   Đây là DỮ LIỆU RIÊNG của khách hiện tại, cố ý để ở migration (không ở backend/src). Chạy lại vô hại.
+--   Gỡ: không cần — xóa dòng ở app_settings thì quay về mặc định rỗng.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.sales_orders) OR EXISTS (SELECT 1 FROM public.production_orders) THEN
+    INSERT INTO public.app_settings (key, value) VALUES
+      ('company_name',    to_jsonb('CÔNG TY TNHH THƯƠNG MẠI SẢN XUẤT XNK BAO BÌ NGỌC AN THƯ'::text)),
+      ('company_tax',     to_jsonb('0318115683'::text)),
+      ('company_address', to_jsonb('119/1 Đường Đỗ Mười,Tổ 4,Khu Phố 1, Phường Thới An, Thành phố Hồ Chí Minh, Việt Nam'::text)),
+      ('company_phone',   to_jsonb('035 909 2252 - 0911115986'::text)),
+      ('company_bank',    to_jsonb('938381486  Ngân Hàng TMCP Quân Đội (MB Bank) - CN Phú Nhuận'::text)),
+      ('company_email',   to_jsonb('baobingocanthu1991@gmail.com'::text))
+    ON CONFLICT (key) DO NOTHING;
+  END IF;
+END $$;
+-- ---------------------------------------------------------------------
+-- 50) CÂN CUỘN THỔI (2026-12-16 — spec docs/ai/specs/2026-12-16-can-cuon-thoi.md, plan T1)
+--   Cân gửi 1 gói khi công nhân bấm nút → tạo 1 dòng Thổi (production_tasks) cho LSX đang gắn với trạm.
+--   Cân CHỈ thay việc gõ tay: không có cột tổng riêng, tổng / tồn vẫn tính từ production_tasks như cũ.
+--   • scale_stations: danh mục trạm; device_key_hash = băm khóa thiết bị (không lưu khóa gốc).
+--   • scale_bindings: trạm ↔ LSX (+ máy, công nhân). Mỗi trạm tối đa 1 bản ghi ACTIVE (UNIQUE từng phần).
+--   • scale_readings: nhật ký MỌI gói nhận được (kể cả hỏng / chưa gán / bị từ chối) → không mất số cân.
+--   • production_tasks.source: 'manual' (gõ tay, mặc định — dữ liệu cũ giữ nguyên) | 'scale' (từ cân).
+--   Gỡ (chạy tay): DROP TABLE public.scale_readings; DROP TABLE public.scale_bindings; DROP TABLE public.scale_stations;
+--       ALTER TABLE public.production_tasks DROP COLUMN IF EXISTS source;
+CREATE TABLE IF NOT EXISTS public.scale_stations (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code            varchar(30)  NOT NULL UNIQUE,
+  name            varchar(100) NOT NULL,
+  is_active       boolean      NOT NULL DEFAULT TRUE,
+  device_key_hash varchar(128),
+  parser_config   jsonb        NOT NULL DEFAULT '{}'::jsonb,
+  min_weight_kg   numeric(10,3) NOT NULL DEFAULT 0.1 CHECK (min_weight_kg >= 0),
+  last_packet_at  timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.scale_bindings (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  station_id          uuid NOT NULL REFERENCES public.scale_stations(id),
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id),
+  machine_id          uuid REFERENCES public.machines(id),
+  assigned_worker     varchar(100),
+  assigned_worker_id  uuid,
+  status              varchar(10) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'RELEASED')),
+  bound_by            uuid REFERENCES public.users(id),
+  bound_at            timestamptz NOT NULL DEFAULT now(),
+  released_by         uuid REFERENCES public.users(id),
+  released_at         timestamptz,
+  release_reason      varchar(20) CHECK (release_reason IN ('MANUAL', 'FORCE', 'ORDER_CLOSED')),
+  release_note        text
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_scale_bindings_active ON public.scale_bindings (station_id) WHERE status = 'ACTIVE';
+CREATE INDEX IF NOT EXISTS idx_scale_bindings_order ON public.scale_bindings (production_order_id);
+CREATE TABLE IF NOT EXISTS public.scale_readings (
+  id            bigserial PRIMARY KEY,
+  station_id    uuid NOT NULL REFERENCES public.scale_stations(id),
+  binding_id    uuid REFERENCES public.scale_bindings(id),
+  weight_kg     numeric(10,3),
+  raw_frame     text NOT NULL,
+  result        varchar(12) NOT NULL CHECK (result IN ('CREATED', 'UNASSIGNED', 'REJECTED', 'PARSE_ERROR', 'DISMISSED')),
+  reject_reason text,
+  task_id       uuid REFERENCES public.production_tasks(id) ON DELETE SET NULL,
+  received_at   timestamptz NOT NULL DEFAULT now(),
+  assigned_by   uuid REFERENCES public.users(id),
+  assigned_at   timestamptz
+);
+CREATE INDEX IF NOT EXISTS idx_scale_readings_station ON public.scale_readings (station_id, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scale_readings_pending ON public.scale_readings (received_at DESC) WHERE result IN ('UNASSIGNED', 'REJECTED');
+ALTER TABLE public.production_tasks ADD COLUMN IF NOT EXISTS source varchar(10) NOT NULL DEFAULT 'manual';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'production_tasks_source_check') THEN
+    ALTER TABLE public.production_tasks ADD CONSTRAINT production_tasks_source_check CHECK (source IN ('manual', 'scale'));
+  END IF;
+END $$;
+-- ---------------------------------------------------------------------
+-- 51) MÃ DÒNG PHÂN CÔNG CHỈ TĂNG (2026-12-16 — review cân cuộn, chủ dự án chốt)
+--   Trước đây mã dòng {LSX}-{n} lấy theo số đuôi lớn nhất ĐANG CÓ → xóa dòng cuối rồi thêm dòng (gõ tay hoặc cân)
+--   thì số cũ bị cấp lại; màn đang mở (còn giữ mã cũ) bấm Lưu sẽ xóa / ghi đè nhầm dòng mới.
+--   last_task_no = số đuôi lớn nhất đã từng cấp cho lệnh. Dữ liệu cũ để 0: code lấy GREATEST với số đuôi đang có.
+--   Gỡ (chạy tay): ALTER TABLE public.production_orders DROP COLUMN IF EXISTS last_task_no;
+ALTER TABLE public.production_orders ADD COLUMN IF NOT EXISTS last_task_no integer NOT NULL DEFAULT 0;
+
+-- 52) PHÂN QUYỀN THEO CÔNG ĐOẠN + GIAO LẠI VIỆC (2026-12-29, docs/specs/phan-quyen-cong-doan.md)
 --   org_units.stage: công đoạn của tổ (Thổi / Cắt / NULL = không giới hạn). Chỉ gợi ý giá trị MỘT LẦN lúc thêm cột
 --   (theo tên tổ có đúng 1 trong 2 chữ), các lần migrate sau không đụng tới lựa chọn của admin.
 --   Gỡ (chạy tay): DROP TABLE IF EXISTS public.production_task_transfers; ALTER TABLE public.org_units DROP COLUMN IF EXISTS stage;
@@ -3483,7 +3881,7 @@ CREATE TABLE IF NOT EXISTS public.production_task_transfers (
 );
 CREATE INDEX IF NOT EXISTS production_task_transfers_order_idx ON public.production_task_transfers(production_order_id);
 -- ---------------------------------------------------------------------
--- 42) ĐỔI MÁY KHI ĐANG LÀM (2026-12-29, docs/specs/phan-quyen-cong-doan.md)
+-- 53) ĐỔI MÁY KHI ĐANG LÀM (2026-12-29, docs/specs/phan-quyen-cong-doan.md)
 --   Lưu vết thêm máy cũ / máy mới. Đổi máy không đổi người nên người nhận có thể trống (việc cũ chưa gắn nhân viên).
 --   Gỡ (chạy tay): ALTER TABLE public.production_task_transfers DROP COLUMN IF EXISTS from_machine_id, DROP COLUMN IF EXISTS to_machine_id;
 ALTER TABLE public.production_task_transfers ADD COLUMN IF NOT EXISTS from_machine_id uuid REFERENCES public.machines(id);
@@ -3491,7 +3889,7 @@ ALTER TABLE public.production_task_transfers ADD COLUMN IF NOT EXISTS to_machine
 ALTER TABLE public.production_task_transfers ALTER COLUMN to_worker_id DROP NOT NULL;
 ALTER TABLE public.production_task_transfers ALTER COLUMN to_worker DROP NOT NULL;
 -- ---------------------------------------------------------------------
--- 43) KHÓA SỬA DÙNG CHUNG (2026-12-29, docs/specs/khoa-sua-dung-chung.md)
+-- 54) KHÓA SỬA DÙNG CHUNG (2026-12-29, docs/specs/khoa-sua-dung-chung.md)
 --   Mỗi bản ghi chỉ một người ở chế độ Sửa. entity = loại bản ghi (vd 'sales-orders'), record_id = khóa bản ghi dạng chữ.
 --   Dòng khóa hết hạn được ghi đè khi người khác vào sửa.
 --   Gỡ (chạy tay): DROP TABLE IF EXISTS public.edit_locks, public.edit_unlock_log;
@@ -3520,7 +3918,7 @@ CREATE TABLE IF NOT EXISTS public.edit_unlock_log (
 );
 CREATE INDEX IF NOT EXISTS edit_unlock_log_record_idx ON public.edit_unlock_log(entity, record_id);
 -- ---------------------------------------------------------------------
--- 44) AI ĐỔI Ô GẦN NHẤT ở lịch làm việc và cài đặt chung (2026-12-29, docs/specs/khoa-sua-dung-chung.md, nhóm 3)
+-- 55) AI ĐỔI Ô GẦN NHẤT ở lịch làm việc và cài đặt chung (2026-12-29, docs/specs/khoa-sua-dung-chung.md, nhóm 3)
 --   Gỡ (chạy tay): ALTER TABLE public.work_schedules DROP COLUMN IF EXISTS updated_by; ALTER TABLE public.app_settings DROP COLUMN IF EXISTS updated_by;
 ALTER TABLE public.work_schedules ADD COLUMN IF NOT EXISTS updated_by uuid REFERENCES public.users(id) ON DELETE SET NULL;
 ALTER TABLE public.app_settings ADD COLUMN IF NOT EXISTS updated_by uuid REFERENCES public.users(id) ON DELETE SET NULL;

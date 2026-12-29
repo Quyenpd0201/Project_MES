@@ -3,8 +3,8 @@ const router = express.Router();
 const { requirePerm } = require('../../core/requireAuth');
 const production = require('./productionController');
 const reassign = require('./taskReassignController');
-const { requireAssign } = require('./stageScope');
-const orderLock = require('./orderLock');
+const { requireAssign } = require('../../core/lib/stageScope');
+const orderLock = require('../../core/lib/orderLock');
 
 const { requireFree, requireHeld } = orderLock;
 const { uuidParam } = require('../../core/lib/validate');
@@ -48,6 +48,21 @@ router.post('/production-orders/:id/planned-materials', requirePerm('production:
 router.get('/production-orders/:id/material-returns', production.materialReturns);
 router.post('/production-orders/:id/material-returns', requirePerm('production:edit'), production.createMaterialReturn);
 router.post('/production-orders/:id/finish', requirePerm('production:edit'), production.finish);
+
+// ── Chốt & đóng lệnh cuối tháng (R3 + R4 + R5) — quyền close_period kiểm trong controller
+// (close_period / approve_material_loss là quyền ĐỘNG ở roles.permissions, không dùng requirePerm chuỗi cố định).
+// Khoảng ngày: chỉ chặn Đóng + danh sách / kết quả duyệt; "Hủy hoàn thành" và lịch sử không bị chặn ngày.
+const closing = require('./closingController');
+router.get('/production/closing/window', closing.window);
+router.get('/production/closing/orders', closing.listOrders);
+router.post('/production/closing/reviews', closing.saveReview);
+router.get('/production/closing/periods', closing.listPeriods);
+router.get('/production/closing/periods/:month', closing.getPeriod);
+router.get('/production-orders/:id/close-preview', closing.closePreview);
+router.post('/production-orders/:id/close', closing.close);
+router.post('/production-orders/:id/reopen', closing.reopen);
+// Q3 / S1-22 — nhật ký đóng / hủy đóng lệnh: CHỈ ĐỌC. Không có route sửa hay xoá (bảng chỉ-ghi-thêm).
+router.get('/production-orders/:id/closing-log', closing.closingLog);
 router.post('/production-orders/:id/request-materials', requirePerm('production:request'), production.requestMaterials);
 router.delete('/production-orders/:id', requirePerm('production:delete'), requireFree, production.remove);
 

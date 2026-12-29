@@ -16,7 +16,7 @@ API: `GET /api/planning/schedule?from&to` (tối đa 62 ngày) · `PUT /api/plan
 Chọn máy ngay ở màn chi tiết việc (mobile): `GET /api/planning/schedule/:taskId/machines` (máy của công đoạn, số đã làm / còn lại) và
 `PUT` không kèm `start`, `end` = chỉ đổi máy, giữ nguyên ngày và trạng thái lệnh.
 Đổi máy khi đang làm: xem mục 5 của phan-quyen-cong-doan.md.
-Riêng phần đổi máy khi đang làm có thêm cột lưu vết (migration mục 42); phần còn lại không đổi cấu trúc CSDL. Gỡ: quay lại code cũ.
+Riêng phần đổi máy khi đang làm có thêm cột lưu vết (migration mục 53); phần còn lại không đổi cấu trúc CSDL. Gỡ: quay lại code cũ.
 
 ## Bản mobile (chủ dự án yêu cầu 2026-12-29)
 

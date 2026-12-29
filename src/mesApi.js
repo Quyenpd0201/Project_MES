@@ -44,6 +44,7 @@ export function resource(name) {
 }
 
 export const getLookups = () => http(`/lookups`);
+export const getSpecDefinitions = () => http(`/specs/definitions`);   // P2-06
 export const getDashboard = () => http(`/dashboard`);
 export const customerOrders = (id) => http(`/customers/${id}/orders`).then((r) => r.data);
 export const deliverableOrders = (id) => http(`/customers/${id}/deliverable-orders`).then((r) => r.data);
@@ -56,6 +57,23 @@ export const productFiles = {
   remove: (id, attId) => http(`/products/${id}/attachments/${attId}`, { method: "DELETE" }),
 };
 export const machineOrders = (id) => http(`/machines/${id}/orders`).then((r) => r.data);
+
+// Cân cuộn Thổi (spec docs/ai/specs/2026-12-16-can-cuon-thoi.md)
+export const scales = {
+  list: () => http(`/scales`).then((r) => r.data),
+  live: (id) => http(`/scales/${id}/live`),
+  bind: (id, data) => http(`/scales/${id}/bind`, body("POST", data)),
+  release: (id, note) => http(`/scales/${id}/release`, body("POST", { note })),
+  pending: () => http(`/scale-readings/pending`).then((r) => r.data),
+  assignReading: (id, data) => http(`/scale-readings/${id}/assign`, body("POST", data)),
+  dismissReading: (id) => http(`/scale-readings/${id}/dismiss`, body("POST", {})),
+  // Admin
+  stations: () => http(`/scale-stations`).then((r) => r.data),
+  createStation: (data) => http(`/scale-stations`, body("POST", data)),
+  updateStation: (id, data) => http(`/scale-stations/${id}`, body("PUT", data)),
+  rotateKey: (id) => http(`/scale-stations/${id}/rotate-key`, body("POST", {})),
+  raw: (id) => http(`/scale-stations/${id}/raw`).then((r) => r.data),
+};
 
 export const workSchedules = {
   list: (from, to) => http(`/work-schedules?from=${from}&to=${to}`).then((r) => r.data),
@@ -106,6 +124,8 @@ export const auth = {
   login: (data) => http(`/auth/login`, body("POST", data)),
   me: () => http(`/auth/me`),
   logout: () => http(`/auth/logout`, { method: "POST" }),
+  // S1-26 — tự đổi mật khẩu của chính mình; đổi xong backend thu hồi phiên cũ → phải đăng nhập lại.
+  changePassword: (data) => http(`/auth/change-password`, body("POST", data)),
 };
 
 // Khóa sửa của một bản ghi; base = đường gốc trên máy chủ, vd "/sales-orders/<id>"
@@ -126,7 +146,9 @@ export const production = {
   schedule: (id, data) => http(`/production-orders/${id}/schedule`, body("PUT", data)),
   reschedule: (id, date) => http(`/production-orders/${id}/reschedule`, body("PUT", { date })),
   getTasks: (id) => http(`/production-orders/${id}/tasks`).then((r) => r.data),
-  saveTasks: (id, tasks) => http(`/production-orders/${id}/tasks`, body("PUT", { tasks })),
+  // knownCodes: mã các dòng màn hình ĐÃ TẢI — server chỉ xóa cuộn từ cân nằm trong danh sách này
+  // (cuộn cân thêm sau khi tải không bị "Lưu" xóa mất). Không truyền → server giữ mọi cuộn cân vắng mặt.
+  saveTasks: (id, tasks, knownCodes) => http(`/production-orders/${id}/tasks`, body("PUT", { tasks, ...(Array.isArray(knownCodes) ? { known_codes: knownCodes } : {}) })),
   gantt: (from, to) => http(`/production/gantt?from=${from}&to=${to}`).then((r) => r.data),
   machineAvailability: () => http(`/production/machine-availability`).then((r) => r.data),
   execution: (params = {}) => {
@@ -153,6 +175,22 @@ export const production = {
   // Trả NVL thừa về kho (phiếu TNVL…)
   materialReturns: (id) => http(`/production-orders/${id}/material-returns`).then((r) => r.data),
   createMaterialReturn: (id, data) => http(`/production-orders/${id}/material-returns`, body("POST", data)),
+
+  // ── Chốt & đóng LSX cuối tháng (quyền production.close_period) ──
+  // Khoảng ngày mở chốt + N (lệnh chưa có kết quả duyệt tháng này). Không bị giới hạn ngày → gọi lúc nào cũng được.
+  closeWindow: () => http(`/production/closing/window`),
+  closingOrders: (params = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
+    return http(`/production/closing/orders?${q.toString()}`);
+  },
+  closingPeriods: () => http(`/production/closing/periods`),
+  closingPeriod: (month) => http(`/production/closing/periods/${month}`),
+  // Xem trước khi đóng lệnh: dòng đang chạy (nếu bị chặn) + phiếu trả NVL gợi ý. CHỈ ĐỌC, không chạm kho.
+  closePreview: (id) => http(`/production-orders/${id}/close-preview`),
+  close: (id, data) => http(`/production-orders/${id}/close`, body("POST", data)),
+  reopen: (id) => http(`/production-orders/${id}/reopen`, body("POST", {})),
+  // Q3 / S1-22 — nhật ký đóng / hủy đóng của một lệnh. Chỉ đọc; không có đường sửa hay xoá.
+  closingLog: (id) => http(`/production-orders/${id}/closing-log`),
 };
 
 export const planning = {
@@ -227,6 +265,10 @@ export const reports = {
 
 export const salesOrders = {
   ...resource("sales-orders"),
+  // Đóng đơn giao thiếu / "Hủy hoàn thành" đơn (quyền production.close_period)
+  close: (id, data) => http(`/sales-orders/${id}/close`, body("POST", data)),
+  reopen: (id, data = {}) => http(`/sales-orders/${id}/reopen`, body("POST", data)),
+  closeLog: (id) => http(`/sales-orders/${id}/close-log`),
   previewExcel: (rows) => http(`/import/orders/preview`, body("POST", { rows })),
   confirmExcel: (rows) => http(`/import/orders/confirm`, body("POST", { rows })),
 };
@@ -256,6 +298,11 @@ export const recycling = {
 export const appSettingsApi = {
   list: () => http(`/app-settings`).then((r) => r.data),
   save: (values, seen) => http(`/app-settings`, body("PUT", { values, seen })),
+  // Lịch sử thay đổi tham số: ai, lúc nào, cũ → mới
+  log: (params = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
+    return http(`/app-settings/log?${q.toString()}`);
+  },
 };
 
 // [HR-G1] Chấm công & Nghỉ phép — cấu hình (backend/src/modules/hr/hrConfig.route.js) — 2026-10-22, CHƯA PHÁT HÀNH

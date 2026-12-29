@@ -7,6 +7,7 @@ import { PermissionEditor } from "./PermissionEditor.jsx";
 import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
 import { useEditMode } from "../../useEditLock.js";
 import LockedEdit from "../../LockedEdit.jsx";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 const NO_PERMS = {}; // cố định để bảng quyền không bị đặt lại mỗi lần vẽ lại
 
@@ -130,7 +131,7 @@ export default function RolesModule() {
   };
 
   const handleDeleteRole = async (r) => {
-    if (!confirm(`Bạn có chắc muốn xóa vai trò "${r.name}"?`)) return;
+    if (!(await confirmDialog(`Bạn có chắc muốn xóa vai trò "${r.name}"?`))) return;
     try {
       await roles.remove(r.id);
       toast.success("Đã xóa vai trò");

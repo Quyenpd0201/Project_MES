@@ -41,9 +41,14 @@ _test*.js
 backend/test_*.js
 backend/_test*.js
 *.test.js
+# Bộ test tự động của backend THÌ đưa vào git (chủ dự án chốt 2026-12-09)
+!backend/tests/**/*.test.js
 test-*.js
 backend/test-*.js
 
 # Bản sao lưu dữ liệu PRD (dữ liệu khách hàng thật) — KHÔNG commit
 Backup_*.zip
 *.dump
+
+# Báo cáo chẩn đoán khi test chập chờn (scripts/run-tests.js tự ghi) — chỉ để xem, không lên git
+backend/.test-reports/

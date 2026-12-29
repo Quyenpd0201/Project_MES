@@ -10,6 +10,7 @@ import { roles } from "../../mesApi.js";
 import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
 import { useEditLock, withEditLock } from "../../useEditLock.js";
 import { toast } from "../../ui.js";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 /* ═══════════════════════════════════════════════════════════════
    1. CẤU TRÚC DỮ LIỆU – CONSTANTS
@@ -21,7 +22,8 @@ export const ACTION_LABELS = {
   execute: "Thực thi", import: "Import", export: "Xuất Excel",
   print: "In tem", view_amounts: "Xem Kế toán/Tiền",
   request: "Yêu cầu", confirm: "Xác nhận",
-  approve_correction: "Duyệt sửa công" // [HR-G3]
+  approve_correction: "Duyệt sửa công", // [HR-G3]
+  close_period: "Chốt cuối tháng", approve_material_loss: "Duyệt hao hụt NVL"
 };
 
 // HTTP method tương ứng với từng action
@@ -29,7 +31,8 @@ const ACTION_HTTP = {
   view: "GET", create: "POST", edit: "PUT", delete: "DELETE",
   approve: "PUT", publish: "PUT", assign: "PUT",
   execute: "POST", import: "POST", export: "GET", print: "GET",
-  request: "POST", confirm: "POST", approve_correction: "POST" // [HR-G3]
+  request: "POST", confirm: "POST", approve_correction: "POST", // [HR-G3]
+  close_period: "POST", approve_material_loss: "POST"
 };
 
 // Route API tương ứng với từng module
@@ -103,7 +106,7 @@ export const PERM_TREE = [
     category: "Sản xuất",
     icon: Factory,
     modules: [
-      { key: "production",  label: "Lệnh sản xuất",        actions: ["view","create","edit","delete","publish","assign","export","request"] },
+      { key: "production",  label: "Lệnh sản xuất",        actions: ["view","create","edit","delete","publish","assign","export","request","close_period","approve_material_loss"] },
       { key: "orderstatus", label: "Lệnh theo trạng thái", actions: ["view","edit"] },
       { key: "execution",   label: "Thực thi sản xuất",    actions: ["view","execute"] },
       { key: "prod_output", label: "Sản lượng",            actions: ["view","edit","export"] },
@@ -601,7 +604,7 @@ export function PermissionEditor({ roleName, initialPerms, onSave, onCancel, mod
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 outline-none" />
         </div>
         <button onClick={handleSelectAll} hidden={readOnly} className="px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium whitespace-nowrap">Chọn tất cả</button>
-        <button onClick={() => { if (window.confirm("Bỏ hết tất cả quyền?")) setDraft({}); }} hidden={readOnly} className="px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium whitespace-nowrap">Bỏ hết</button>
+        <button onClick={async () => { if ((await confirmDialog("Bỏ hết tất cả quyền?"))) setDraft({}); }} hidden={readOnly} className="px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium whitespace-nowrap">Bỏ hết</button>
         <span className="text-sm text-slate-500 whitespace-nowrap">
           <span className="font-bold text-blue-600">{totalSelected}</span> quyền đã chọn
         </span>
@@ -664,7 +667,7 @@ function PermissionDrawer({ open, onClose, roleName, initialPerms, onSave, inher
       {/* Backdrop */}
       <div
         className={`fixed inset-0 bg-slate-900/40 z-40 transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-        onClick={() => { if (drawerDirty && !window.confirm("Bỏ thay đổi chưa lưu?")) return; onClose(); }}
+        onClick={async () => { if (drawerDirty && !(await confirmDialog("Bỏ thay đổi chưa lưu?"))) return; onClose(); }}
       />
       {/* Drawer panel */}
       <div className={`fixed top-0 right-0 h-full w-[700px] max-w-[96vw] bg-white shadow-2xl z-50 flex flex-col transition-transform duration-300 ease-out ${open ? "translate-x-0" : "translate-x-full"}`}>
@@ -899,7 +902,7 @@ export default function PermissionsModule() {
   };
 
   const handleDeleteDirectPerm = async (modKey, actKey) => {
-    if (!window.confirm("Bạn có chắc muốn gỡ quyền này?")) return;
+    if (!(await confirmDialog("Bạn có chắc muốn gỡ quyền này?"))) return;
     try {
       await quickSave((cur) => { // không lưu kèm kế thừa đang sửa dở
         if (cur.perms[modKey]) {
@@ -950,7 +953,7 @@ export default function PermissionsModule() {
                 Chưa lưu thay đổi kế thừa.
                 <button disabled={savingParent} className="btn-primary py-1 px-3 text-xs" onClick={() => guardParent(async () => {
                   const name = roleList.find((r) => r.id === parentId)?.name;
-                  if (!confirm(parentId ? `Đặt vai trò này kế thừa quyền từ "${name}"?` : "Bỏ kế thừa quyền của vai trò này?")) return;
+                  if (!(await confirmDialog(parentId ? `Đặt vai trò này kế thừa quyền từ "${name}"?` : "Bỏ kế thừa quyền của vai trò này?"))) return;
                   try {
                     // chỉ đổi kế thừa: giữ nguyên quyền ĐÃ LƯU, không kèm phần đang sửa dở trong hộp thoại
                     await quickSave((cur) => ({ ...cur, parentId: parentId || null }));

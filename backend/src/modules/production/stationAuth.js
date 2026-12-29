@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const db = require('../../core/db');
 const { runWithUser } = require('../../core/requestContext');
-const { signScoped, decodeScoped, isSessionActive } = require('../auth/authController');
+const { signScoped, decodeScoped, isSessionActive } = require('../../core/requireAuth');
 
 const STATION_TTL = '30d';
 const WORKER_TTL = '2h';

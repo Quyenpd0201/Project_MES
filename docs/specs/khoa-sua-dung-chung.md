@@ -19,15 +19,17 @@ Quy tắc gốc ở `khoa-sua-lenh-san-xuat.md`; file này mở rộng cho các 
 | 2. Hộp thoại nhỏ | Nợ đầu kỳ, số dư phép, loại nghỉ, ca làm (Chấm công), tổ trưởng / người quản lý, ghi chú dòng phiếu giao, quyền riêng tài khoản | Mở hộp là giữ khóa, đóng là nhả |
 | 3. Bảng nhiều ô | Lịch làm việc, phân ca, cài đặt chung | Không khóa cả bảng. Ô vừa bị người khác đổi thì **không ghi đè**, báo ô nào, ai đổi; các ô khác vẫn lưu |
 
+**Đóng / hủy đóng lệnh và đơn** (chủ dự án chốt 2026-12-29): đang có người sửa bản ghi nào thì chỉ bản ghi đó bị chặn đóng, báo tên người đang sửa; Admin mở khóa được; lệnh / đơn khác vẫn đóng bình thường. Bài kiểm: `merge.lockAndClose.api.test.js`.
+
 **Không cần khóa:** nhập / xuất / chuyển kho, ghi cuộn (mỗi lần là một phiếu mới); kiểm kê đã tự chặn; tệp đính kèm sản phẩm (chỉ thêm / xóa từng tệp); duyệt / thu hồi tablet.
 
 ## Thiết kế
 - `core/lib/editLock.js`: khai báo một lần cho mỗi loại bản ghi (`*Locks.js` ở từng nhóm). `requireHeld` cho cửa lưu, `requireFree` cho thao tác lẻ, `mount` tạo các đường `…/edit-lock`.
-- Bảng chung `edit_locks`, `edit_unlock_log` (migration mục 43). Client gửi mã khóa ở header `X-Edit-Lock` (nhiều mã nối bằng dấu phẩy).
+- Bảng chung `edit_locks`, `edit_unlock_log` (migration mục 54). Client gửi mã khóa ở header `X-Edit-Lock` (nhiều mã nối bằng dấu phẩy).
 - Web: `useEditMode` + `EditLockBar` + `EditButton` cho màn chi tiết; `LockedEdit` cho hộp thoại nhỏ; `withEditLock` khi cần lưu phần con của bản ghi vừa tạo.
 - Ba loại lưu có liên đới cũng được kiểm: sửa đơn làm đổi thông số lệnh đang có người sửa; quy trình ↔ định mức gắn với nhau.
 - Đơn hàng và phiếu giao: web chỉ gửi trạng thái khi người dùng thật sự đổi, vì sản xuất / thanh toán có thể vừa tự cập nhật.
-- Nhóm 3: web gửi kèm giá trị đang thấy lúc tải (`seen`); máy chủ (`core/lib/cellConflict.js`) xếp hàng từng lượt lưu, so với giá trị hiện tại rồi mới ghi, trả `conflicts`; web hiện ở `ConflictNotice`. Người đổi gần nhất: cột `updated_by` của `work_schedules`, `app_settings` (migration mục 44), nhật ký chấm công với phân ca.
+- Nhóm 3: web gửi kèm giá trị đang thấy lúc tải (`seen`); máy chủ (`core/lib/cellConflict.js`) xếp hàng từng lượt lưu, so với giá trị hiện tại rồi mới ghi, trả `conflicts`; web hiện ở `ConflictNotice`. Người đổi gần nhất: cột `updated_by` của `work_schedules`, `app_settings` (migration mục 55), nhật ký chấm công với phân ca.
 
 ## Tiến độ (2026-12-29)
 - [x] Nhóm 1 · [x] Nhóm 2 · [x] Nhóm 3 — bài kiểm: `editLock.test.js`, `cellConflict.test.js`
@@ -36,7 +38,7 @@ Quy tắc gốc ở `khoa-sua-lenh-san-xuat.md`; file này mở rộng cho các 
 ## Giới hạn đã biết
 - Trừ lệnh sản xuất, việc kiểm khóa chạy ngay trước khi ghi chứ không cùng một giao dịch, nên còn khe hở cỡ vài mili giây.
 - Nhập Excel (import) danh mục không kiểm khóa.
-- Ô ca / cài đặt đổi trước khi có migration mục 44 không biết ai đổi: báo "người khác".
+- Ô ca / cài đặt đổi trước khi có migration mục 55 không biết ai đổi: báo "người khác".
 
 ## Triển khai và quay lại
 Máy chủ, web, app phải lên cùng lúc: web bản cũ sẽ không lưu được các màn trên. Người đang mở web cần tải lại trang.

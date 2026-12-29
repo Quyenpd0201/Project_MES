@@ -1,10 +1,9 @@
 // Máy chung của tổ: bật chế độ công nhân, vào bằng tên + PIN, xem / ghi việc của chính mình (docs/specs/may-chung-che-do-cong-nhan.md)
 const db = require('../../core/db');
 const { logHr } = require('../../core/lib/hrAudit');
-const { decodeToken, revokeSession } = require('../auth/authController');
-const { verifyEmployeePin } = require('../hr/kioskController');
+const { decodeToken, revokeSession } = require('../../core/requireAuth');
 const { issueStation, issueWorker, bearer } = require('./stationAuth');
-const { OWNS_TASK_SQL, assertTask } = require('./stageScope');
+const { OWNS_TASK_SQL, assertTask } = require('../../core/lib/stageScope');
 const { gateErrorResponse } = require('./materialGate');
 const production = require('./productionController');
 
@@ -28,7 +27,7 @@ exports.close = async (req, res) => {
 };
 
 // POST /station/identify { employee_id, pin } — chọn tên trong tổ + PIN 6 số
-exports.identify = async (req, res) => {
+exports.identify = (verifyEmployeePin) => async (req, res) => {
   const { employee_id: employeeId, pin } = req.body || {};
   if (!UUID_RE.test(String(employeeId || ''))) return res.status(400).json({ message: 'Vui lòng chọn tên' });
   if (!/^\d{6}$/.test(String(pin || ''))) return res.status(400).json({ message: 'PIN gồm 6 chữ số' });

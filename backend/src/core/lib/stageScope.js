@@ -1,10 +1,10 @@
 // Phân quyền theo CÔNG ĐOẠN (docs/specs/phan-quyen-cong-doan.md). Một định nghĩa dùng chung cho sản xuất + nhân sự:
 //  - công đoạn của một người = org_units.stage của tổ đang ở (NULL = không giới hạn);
 //  - "còn việc" = dòng phân công chưa xong của lệnh chưa đóng (OPEN_WORK_SQL).
-const db = require('../../core/db');
-const { STAGE_NO } = require('../../core/lib/rolls');
-const { requirePerm, hasAppPerm } = require('../../core/requireAuth');
-const { GateError } = require('./materialGate');
+const db = require('../db');
+const { STAGE_NO } = require('./rolls');
+const { requirePerm, hasAppPerm } = require('../requireAuth');
+const { GateError } = require('./gateError');
 
 const STAGES = Object.keys(STAGE_NO);
 const stageError = (status, message) => Object.assign(new GateError(message), { status });
@@ -124,6 +124,16 @@ async function assertWorkersMatchStage(client, items) {
   }
 }
 
+/** Các chốt theo đội của "Lưu phân công". Chỉ kiểm người ở dòng mới / đổi người / đổi công đoạn — dòng cũ đang giao chéo vẫn lưu được. */
+async function assertStageChanges(client, req, prevRows, tasks) {
+  await assertOnlyOwnStageChanged(req, prevRows, tasks);
+  const prevOf = new Map(prevRows.map((r) => [r.task_code, r]));
+  await assertWorkersMatchStage(client, tasks.filter((t) => {
+    const p = prevOf.get(t.task_code);
+    return !p || p.stage !== t.stage || (p.assigned_worker_id || '') !== (t.assigned_worker_id || '') || (p.assigned_worker || '') !== (t.assigned_worker || '');
+  }).map((t) => ({ stage: t.stage, worker_id: t.assigned_worker_id, worker: t.assigned_worker })));
+}
+
 /**
  * Trước khi đưa nhân viên sang công đoạn toStage (null = rời tổ): ai đang ở tổ có công đoạn KHÁC mà còn việc → trả câu lỗi.
  * Gọi trong transaction, trước khi UPDATE employees.
@@ -151,4 +161,4 @@ async function unitFactory(client, unitId) {
       GROUP BY e.factory ORDER BY count(*) DESC, e.factory LIMIT 1`, [unitId])).rows[0]?.factory || null;
 }
 
-module.exports = { STAGES, NEEDS_WORKER_SQL, OWNS_TASK_SQL, assertTask, assertCanFinish, stageError, stageScope, canAssign, requireAssign, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage, openWorkError, unitFactory };
+module.exports = { STAGES, NEEDS_WORKER_SQL, OWNS_TASK_SQL, assertTask, assertCanFinish, stageError, stageScope, canAssign, requireAssign, assertStage, assertStageChanges, assertWorkersMatchStage, openWorkError, unitFactory };

@@ -8,6 +8,7 @@ import { PageHeader, Section, ListHeader, DataTable, UnitSelect, useSaving, Sele
 import { usePerm } from "../../perm.jsx";
 import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
 import { useEditMode } from "../../useEditLock.js";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 const procApi = processes;
 
@@ -108,10 +109,10 @@ function ProcessForm({ lookups, editId, copyId, onBack, onSaved }) {
 
   const addStep = () => { setSteps((a) => [...a, { ...emptyStep(), _k: seq }]); setSeq((s) => s + 1); };
   // E-03: bước đã có tên / NVL → hỏi trước khi xóa
-  const rmStep = (k) => {
+  const rmStep = async (k) => {
     const i = steps.findIndex((x) => x._k === k), st = steps[i];
     const nMat = (st?.inputs || []).filter((it) => it.material_id).length;
-    if (st && (st.name || nMat) && !confirm(`Xóa Bước ${i + 1}${st.name ? ` – ${st.name}` : ""}${nMat ? ` (kèm ${nMat} NVL)` : ""}?`)) return;
+    if (st && (st.name || nMat) && !(await confirmDialog(`Xóa Bước ${i + 1}${st.name ? ` – ${st.name}` : ""}${nMat ? ` (kèm ${nMat} NVL)` : ""}?`))) return;
     setSteps((a) => a.filter((x) => x._k !== k));
   };
   const upStep = (k, fld, v) => setSteps((a) => a.map((x) => {
@@ -159,7 +160,7 @@ function ProcessForm({ lookups, editId, copyId, onBack, onSaved }) {
       else { const created = await procApi.create(payload); toast.success("Đã lưu thành công"); onSaved(created?.id); } // tạo mới → ở lại màn chi tiết của bản ghi vừa tạo
     } catch (e) { toast.error("Lỗi lưu: " + e.message); }
   };
-  const del = async () => { if (!confirm(`Xóa quy trình ${recCode}${f.name ? ` – ${f.name}` : ""}?`)) return; try { await procApi.remove(editId); toast.success("Đã xóa thành công"); onSaved(); } catch (e) { toast.error("Lỗi xóa: " + e.message); } };
+  const del = async () => { if (!(await confirmDialog(`Xóa quy trình ${recCode}${f.name ? ` – ${f.name}` : ""}?`))) return; try { await procApi.remove(editId); toast.success("Đã xóa thành công"); onSaved(); } catch (e) { toast.error("Lỗi xóa: " + e.message); } };
 
   return (
     <div className="space-y-5">
@@ -337,7 +338,7 @@ export default function ProcessModule({ lookups }) {
   const [listLoading, setListLoading] = useState(true);
   const load = useCallback(async () => { setListLoading(true); try { setRows(await procApi.list({})); } catch (e) { toast.error("Lỗi tải quy trình: " + e.message); } finally { setListLoading(false); } }, []);
   useEffect(() => { load(); }, [load]);
-  const del = async (id) => { const r = rows.find((x) => x.id === id); if (!confirm(`Xóa quy trình ${r?.process_code || ""}${r?.name ? ` – ${r.name}` : ""}?`)) return; try { await procApi.remove(id); toast.success("Đã xóa thành công"); load(); } catch (e) { toast.error("Lỗi xóa: " + e.message); } };
+  const del = async (id) => { const r = rows.find((x) => x.id === id); if (!(await confirmDialog(`Xóa quy trình ${r?.process_code || ""}${r?.name ? ` – ${r.name}` : ""}?`))) return; try { await procApi.remove(id); toast.success("Đã xóa thành công"); load(); } catch (e) { toast.error("Lỗi xóa: " + e.message); } };
 
   if (view === "form") return <ProcessForm key={editId || "new"} lookups={lookups} editId={editId} copyId={copyId} onBack={() => { setView("list"); setEditId(null); setCopyId(null); }} onSaved={(newId) => { if (newId) { setEditId(newId); setCopyId(null); } else { setView("list"); setEditId(null); setCopyId(null); } load(); }} />;
 

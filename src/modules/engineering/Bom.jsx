@@ -6,6 +6,7 @@ import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
 import { useEditMode } from "../../useEditLock.js";
 import {  inputCls, fmt, statusClass , toast } from "../../ui.js";
 import { PageHeader, Section, ListHeader, DataTable, UnitSelect, useSaving, Select } from "../../components.jsx";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 const bomApi = resource("boms");
 const procApi = resource("processes");
@@ -100,7 +101,7 @@ function BomForm({ lookups, editId, copyId, onBack, onSaved }) {
   };
 
   const del = async () => {
-    if (!confirm(`Xóa định mức ${recCode}${f.name ? ` – ${f.name}` : ""}?`)) return;
+    if (!(await confirmDialog(`Xóa định mức ${recCode}${f.name ? ` – ${f.name}` : ""}?`))) return;
     try { await bomApi.remove(editId); toast.success("Đã xóa thành công"); onSaved(); } catch (e) { toast.error("Lỗi xóa: " + e.message); }
   };
 
@@ -227,7 +228,7 @@ export default function BomModule({ lookups }) {
 
   const del = async (id) => {
     const r = rows.find((x) => x.id === id);
-    if (!confirm(`Xóa định mức ${r?.bom_code || ""}${r?.name ? ` – ${r.name}` : ""}?`)) return;
+    if (!(await confirmDialog(`Xóa định mức ${r?.bom_code || ""}${r?.name ? ` – ${r.name}` : ""}?`))) return;
     try { await bomApi.remove(id); toast.success("Đã xóa thành công"); load(); } catch (e) { toast.error("Lỗi xóa: " + e.message); }
   };
 

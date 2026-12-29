@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PageHeader, Section } from "../../components.jsx";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 /* Chuẩn hóa module Chấm công (11/2026): tạo / xem / sửa mở thành TRANG RIÊNG (như Đơn hàng, Sản phẩm…),
    không còn popup. HrPage dùng đúng API của <Modal> (title, onClose, dirty, locked, footer, children)
@@ -38,9 +39,9 @@ export function HrPage({ title, onClose, dirty, locked = false, footer, children
     return () => ctx.pop(id);
   }, [ctx?.push, ctx?.pop, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const requestClose = useCallback(() => {
+  const requestClose = useCallback(async () => {
     if (locked) return;
-    if (dirty && !window.confirm("Dữ liệu đang nhập chưa được lưu. Quay lại và bỏ thay đổi?")) return;
+    if (dirty && !(await confirmDialog("Dữ liệu đang nhập chưa được lưu. Quay lại và bỏ thay đổi?"))) return;
     onClose?.();
   }, [locked, dirty, onClose]);
 

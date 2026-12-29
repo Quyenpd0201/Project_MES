@@ -1,5 +1,5 @@
 // Khóa sửa của danh mục (docs/specs/khoa-sua-dung-chung.md). shifts, employees dùng chung với màn Nhân sự.
-const { editLock } = require('../../core/lib/editLock');
+const { editLock } = require('./editLock');
 
 module.exports = {
   customers: editLock({ entity: 'customers', noun: 'khách hàng', table: 'customers' }),

@@ -34,4 +34,4 @@
 - `PUT  /api/hr/org-units/:id`: nhận thêm `stage`.
 
 ## Gỡ
-Quay lại code cũ là đủ (cột / bảng mới không ảnh hưởng code cũ). Câu gỡ hẳn ghi ở migration mục 41.
+Quay lại code cũ là đủ (cột / bảng mới không ảnh hưởng code cũ). Câu gỡ hẳn ghi ở migration mục 52.

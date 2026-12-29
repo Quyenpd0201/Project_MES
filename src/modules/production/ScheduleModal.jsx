@@ -1,3 +1,4 @@
+// P2-13: tách từ Production.jsx (dùng chung với màn Kế hoạch).
 import React, { useState, useEffect, useRef } from "react";
 import { Save, Pencil } from "lucide-react";
 import { production } from "../../mesApi.js";
@@ -9,15 +10,16 @@ import EditLockBar from "../../EditLockBar.jsx";
 import { useEditLock } from "../../useEditLock.js";
 
 /* ---- Modal lập lịch (popup) ---- */
-export default function ScheduleModal({ lookups, order, onClose, onSaved }) {
+export function ScheduleModal({ lookups, order, onClose, onSaved }) {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const onCloseRef = useRef(onClose); onCloseRef.current = onClose;
+  const knownCodesRef = useRef([]); // mã dòng đã tải — gửi kèm khi Lưu để không xóa nhầm cuộn từ cân
 
   // Mở hộp = vào chế độ Sửa: giữ khóa trước rồi mới tải. Người khác đang sửa thì chỉ xem.
   const lock = useEditLock(`/production-orders/${order.id}`);
   const { acquire } = lock;
-  const load = React.useCallback(() => production.getTasks(order.id).then((d) => { setTasks(d); setLoading(false); })
+  const load = React.useCallback(() => production.getTasks(order.id).then((d) => { knownCodesRef.current = d.map((t) => t.task_code); setTasks(d); setLoading(false); })
     .catch(e => { toast.error("Lỗi tải phân công: " + e.message); onCloseRef.current(); }), [order.id]);
   const enter = React.useCallback(() => acquire().then(load), [acquire, load]);
   useEffect(() => { enter(); }, [enter]); // P-09: KHÔNG phụ thuộc onClose (hàm mới mỗi lần cha vẽ lại → tải lại, mất phần đang sửa)
@@ -33,7 +35,7 @@ export default function ScheduleModal({ lookups, order, onClose, onSaved }) {
     savingRef.current = true;
     setSaving(true);
     try {
-      await production.saveTasks(order.id, tasks.filter(t => t.stage));
+      await production.saveTasks(order.id, tasks.filter(t => t.stage), knownCodesRef.current);
       toast.success("Lưu lịch phân công thành công");
       onSaved();
     } catch (e) {

@@ -25,6 +25,14 @@ router.put('/sales-orders/:id', requirePerm('orders:edit'), orderLock.requireHel
 router.delete('/sales-orders/:id', requirePerm('orders:delete'), orderLock.requireFree, salesOrders.remove);
 orderLock.mount(router, '/sales-orders/:id', { view: canReadOrders, edit: requirePerm('orders:edit') });
 
+// R6 — đóng đơn giao thiếu / "Hủy hoàn thành". Quyền kiểm TRONG controller (production.close_period,
+// không phải quyền 'orders'), vì "Đóng" còn bị giới hạn khoảng ngày chốt cuối tháng còn "Hủy hoàn
+// thành" thì không — hai thao tác khác điều kiện nên không gộp vào một middleware.
+router.post('/sales-orders/:id/close', salesOrders.close);
+router.post('/sales-orders/:id/reopen', salesOrders.reopen);
+// Nhật ký đóng / "Hủy hoàn thành" của một đơn (D9) — chỉ đọc, quyền kiểm trong controller.
+router.get('/sales-orders/:id/close-log', salesOrders.closeLog);
+
 // Upload Excel
 router.post('/import/orders/preview', requirePerm('orders:create'), importCtrl.previewOrders);
 router.post('/import/orders/confirm', requirePerm('orders:create'), importCtrl.confirmOrders);

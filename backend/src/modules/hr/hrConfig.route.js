@@ -5,7 +5,7 @@ const { requirePerm, requireAnyPerm } = require('../../core/requireAuth');
 const c = require('./hrConfigController');
 const { editLock } = require('../../core/lib/editLock');
 const { canManageAllUnits } = require('../../core/lib/hrScope');
-const { shifts: shiftLock, employees: employeeLock } = require('../masterData/masterLocks');
+const { shifts: shiftLock, employees: employeeLock } = require('../../core/lib/masterLocks');
 
 // Khóa sửa (docs/specs/khoa-sua-dung-chung.md)
 const unitLock = editLock({ entity: 'org-units', noun: 'đơn vị', table: 'org_units', children: [['org_unit_managers', 'org_unit_id']] });

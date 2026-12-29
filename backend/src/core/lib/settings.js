@@ -14,15 +14,26 @@ const DEFS = {
                          hint: 'Lệnh xuất NVL ngay: đạt ≥ (100 − N)% SL lệnh và đã trả hết NVL còn lại thì tự Hoàn thành' },
   nvl_max_input_percent: { group: 'Sản xuất', label: 'Tổng kg NVL của lệnh tối đa (% SL lệnh)', type: 'number', min: 100, max: 200, def: 105,
                          hint: 'Lệnh xuất NVL ngay, đơn vị KG/GRAM: tổng định mức NVL (quy kg) không vượt N% số kg cần sản xuất' },
+  month_close_open_day: { group: 'Sản xuất', label: 'Ngày mở chốt lệnh cuối tháng', type: 'int', min: 1, max: 31, def: 25,
+                         hint: 'Từ ngày này đến hết tháng mới đóng được lệnh / đơn giao thiếu; ngày lớn hơn số ngày của tháng thì lấy ngày cuối tháng' },
+  nvl_close_loss_percent: { group: 'Sản xuất', label: 'Hao hụt NVL khi đóng lệnh cần duyệt khi vượt (%)', type: 'number', min: 0, max: 100, def: 5,
+                         hint: 'Chênh giữa số NVL đề xuất trả và số thực trả vượt N% thì phải có quyền duyệt hao hụt NVL; 0 = mọi hao hụt đều cần duyệt' },
   near_min_percent:    { group: 'Kho',        label: '"Gần định mức" khi tồn dưới (% tồn tối thiểu)', type: 'number', min: 100, max: 1000, def: 120 },
   debt_bad_days:       { group: 'Công nợ',    label: 'Nợ xấu khi quá hạn (ngày)', type: 'int', min: 1, max: 3650, def: 30 },
   debt_limit_amount:   { group: 'Công nợ',    label: 'Hạn mức nợ chặn lập phiếu giao (đ)', type: 'number', min: 0, max: 1e13, def: 300000000 },
-  company_name:        { group: 'Công ty (in trên phiếu)', label: 'Tên công ty', type: 'text', max: 200, def: 'CÔNG TY TNHH THƯƠNG MẠI SẢN XUẤT XNK BAO BÌ NGỌC AN THƯ' },
-  company_tax:         { group: 'Công ty (in trên phiếu)', label: 'Mã số thuế', type: 'text', max: 30, def: '0318115683' },
-  company_address:     { group: 'Công ty (in trên phiếu)', label: 'Địa chỉ', type: 'text', max: 300, def: '119/1 Đường Đỗ Mười,Tổ 4,Khu Phố 1, Phường Thới An, Thành phố Hồ Chí Minh, Việt Nam' },
-  company_phone:       { group: 'Công ty (in trên phiếu)', label: 'Điện thoại', type: 'text', max: 50, def: '035 909 2252 - 0911115986' },
-  company_bank:        { group: 'Công ty (in trên phiếu)', label: 'Tài khoản ngân hàng', type: 'text', max: 300, def: '938381486  Ngân Hàng TMCP Quân Đội (MB Bank) - CN Phú Nhuận' },
-  company_email:       { group: 'Công ty (in trên phiếu)', label: 'Email', type: 'text', max: 200, def: 'baobingocanthu1991@gmail.com' },
+  // P2-10: thông tin công ty KHÔNG gõ cứng trong code (lõi không biết khách là ai) — mặc định RỖNG, điền
+  // ở "Cài đặt hệ thống" khi triển khai. CSDL đã có dữ liệu trước P2-10 được chép giá trị cũ ở migration
+  // mục 49 (không ghi đè nếu admin đã sửa) → phiếu in trên PRD không đổi.
+  company_name:        { group: 'Công ty (in trên phiếu)', label: 'Tên công ty', type: 'text', max: 200, def: '' },
+  company_tax:         { group: 'Công ty (in trên phiếu)', label: 'Mã số thuế', type: 'text', max: 30, def: '' },
+  company_address:     { group: 'Công ty (in trên phiếu)', label: 'Địa chỉ', type: 'text', max: 300, def: '' },
+  company_phone:       { group: 'Công ty (in trên phiếu)', label: 'Điện thoại', type: 'text', max: 50, def: '' },
+  company_bank:        { group: 'Công ty (in trên phiếu)', label: 'Tài khoản ngân hàng', type: 'text', max: 300, def: '' },
+  company_email:       { group: 'Công ty (in trên phiếu)', label: 'Email', type: 'text', max: 200, def: '' },
+  // P2-09: bật/tắt extension. MẶC ĐỊNH 1 = BẬT → chưa ai chỉnh thì như cũ. Đọc mỗi request (extensions/registry)
+  // nên đổi có hiệu lực ngay. KHÔNG có khóa cho film-bag: tắt nó thì Thổi/Cắt không ghi kho (D20).
+  ext_plastic_recycling: { group: 'Module mở rộng', label: 'Bật module Tái chế nhựa (1 = bật, 0 = tắt)', type: 'int', min: 0, max: 1, def: 1,
+                         hint: 'Tắt thì menu Tái chế ẩn và API tái chế trả 404. Dữ liệu tái chế KHÔNG bị xóa — bật lại là thấy đủ.' },
   // [HR-G3] Tính công — 2026-10-23, CHƯA PHÁT HÀNH (5 dòng dưới)
   hr_default_shift_code:   { group: 'Chấm công', label: 'Mã ca mặc định (khi không gán ca / không tự nhận được)', type: 'text', max: 20, def: 'CA_NGAY' },
   hr_workdays:             { group: 'Chấm công', label: 'Ngày làm việc trong tuần (1 = thứ 2 … 7 = Chủ nhật, cách nhau dấu phẩy)', type: 'text', max: 20, def: '1,2,3,4,5,6' },

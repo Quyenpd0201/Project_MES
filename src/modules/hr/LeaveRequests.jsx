@@ -9,6 +9,7 @@ import { hrLeave, hrConfig } from "../../mesApi.js";
 import { inputCls, fmtDate, fmtDateTime, fmtDec, toast } from "../../ui.js";
 import { usePerm } from "../../perm.jsx";
 import { Badge } from "./DayDetail.jsx";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 const PART_LABEL = { FULL: "Cả ngày", AM: "Buổi sáng", PM: "Buổi chiều" };
 const TABS = [
@@ -165,9 +166,9 @@ function DetailModal({ id, onClose, onChanged }) {
               <button type="button" className="btn-ghost" onClick={() => setRejecting(false)}>Thôi</button>
               <button type="button" disabled={busy || !reason.trim()} className="btn-ghost text-rose-600 border-rose-200 hover:bg-rose-50" onClick={() => run("reject", { reject_reason: reason.trim() }, "Đã từ chối đơn")}>Xác nhận từ chối</button>
             </> : <>
-              {pending && (mine || isHr) && <button type="button" disabled={busy} className="btn-ghost" onClick={() => window.confirm("Hủy đơn này?") && run("cancel", {}, "Đã hủy đơn")}>Hủy đơn</button>}
+              {pending && (mine || isHr) && <button type="button" disabled={busy} className="btn-ghost" onClick={async () => (await confirmDialog("Hủy đơn này?")) && run("cancel", {}, "Đã hủy đơn")}>Hủy đơn</button>}
               {r.status === "Đã duyệt" && isHr && r.from_date > today && <button type="button" disabled={busy} className="btn-ghost text-rose-600 border-rose-200 hover:bg-rose-50"
-                onClick={() => window.confirm(`Hủy đơn đã duyệt của ${r.employee_name}? Số ngày phép sẽ được hoàn lại.`) && run("cancel", {}, "Đã hủy đơn — số dư đã hoàn")}>Hủy đơn đã duyệt</button>}
+                onClick={async () => (await confirmDialog(`Hủy đơn đã duyệt của ${r.employee_name}? Số ngày phép sẽ được hoàn lại.`)) && run("cancel", {}, "Đã hủy đơn — số dư đã hoàn")}>Hủy đơn đã duyệt</button>}
               {pending && !mine && can("hr_leave", "approve") && (r.status === "Chờ trưởng đơn vị" || isHr) && <>
                 <button type="button" disabled={busy} className="btn-ghost text-rose-600 border-rose-200 hover:bg-rose-50" onClick={() => setRejecting(true)}>Từ chối</button>
                 {r.status === "Chờ trưởng đơn vị" && <button type="button" disabled={busy} className="btn-primary" onClick={() => run("approve", {}, r.requires_hr_approval ? "Đã duyệt — chờ nhân sự duyệt cuối" : "Đã duyệt đơn")}>Duyệt</button>}

@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import "./index.css";
 import MesApp from "../MesApp.jsx";
+import { ConfirmHost } from "./confirmDialog.jsx";
 
 // [HR-G2] /kiosk = tablet chấm công: app riêng, không qua đăng nhập, tải tách gói — 2026-10-23, CHƯA PHÁT HÀNH
 const KioskApp = React.lazy(() => import("./modules/hr/kiosk/KioskApp.jsx"));
@@ -26,6 +27,7 @@ if (window.location.pathname.startsWith("/kiosk")) {
         error: { iconTheme: { primary: '#f43f5e', secondary: '#fff' } }
       }} />
       <MesApp />
+      <ConfirmHost />
     </BrowserRouter>
   </React.StrictMode>
 );

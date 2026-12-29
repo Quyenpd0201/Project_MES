@@ -9,10 +9,11 @@ import * as XLSX from "xlsx";
 import { receivables as api, paymentReceipts } from "../../mesApi.js";
 import { usePerm } from "../../perm.jsx";
 import { fmtDate, statusClass, toast, todayYmd, inputCls } from "../../ui.js";
-import { ListHeader, DataTable, LoadError, DialogBehavior, SearchSelect, DateInput } from "../../components.jsx";
+import { ListHeader, DataTable, LoadError, DialogBehavior, confirmClose, SearchSelect, DateInput } from "../../components.jsx";
 import LockedEdit from "../../LockedEdit.jsx";
 import { withEditLock } from "../../useEditLock.js";
 import { LevelBadge, LEVELS, vnd, MoneyInput } from "./debtUi.jsx";
+import { confirmDialog } from "../../confirmDialog.jsx";
 
 function Card({ label, value, sub, icon: Icon, tone = "slate", onClick, active }) {
   const t = {
@@ -44,6 +45,9 @@ function OpeningDialog({ customers, customerId, opening, onClose, onSaved, bar }
   });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  // P2-14: form tiền — đóng (×, Hủy, Esc) khi đã sửa thì hỏi trước (trước đây dirty={false}: mất số đang gõ không hỏi)
+  const [initF] = useState(() => JSON.stringify(f));
+  const dirty = JSON.stringify(f) !== initF;
   const rest = (Number(f.total_debt) || 0) - (Number(f.paid_before) || 0);
   const save = async () => {
     if (!f.customer_id) return toast.error("Vui lòng chọn khách hàng");
@@ -58,7 +62,7 @@ function OpeningDialog({ customers, customerId, opening, onClose, onSaved, bar }
     catch (e) { toast.error(e.message); } finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!confirm("Xóa nợ đầu kỳ của khách này? Các phiếu thanh toán sẽ được trừ lại vào phiếu giao.")) return;
+    if (!(await confirmDialog("Xóa nợ đầu kỳ của khách này? Các phiếu thanh toán sẽ được trừ lại vào phiếu giao."))) return;
     setBusy(true);
     try { const r = await api.removeOpening(f.customer_id); toast.success(r.message || "Đã xóa"); onSaved(f.customer_id); }
     catch (e) { toast.error(e.message); } finally { setBusy(false); }
@@ -66,11 +70,11 @@ function OpeningDialog({ customers, customerId, opening, onClose, onSaved, bar }
   const lbl = "block text-xs font-medium text-slate-500 mb-1";
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-      <DialogBehavior onClose={onClose} dirty={false} />
+      <DialogBehavior onClose={onClose} dirty={dirty} locked={busy} />
       <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <div className="font-semibold text-slate-800">{opening ? "Sửa nợ đầu kỳ" : "Nhập nợ đầu kỳ"}</div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100"><X size={18} /></button>
+          <button onClick={(e) => confirmClose(e, onClose)} className="p-1.5 rounded-lg hover:bg-slate-100"><X size={18} /></button>
         </div>
         <div className="space-y-3.5 px-5 py-4 text-sm">
           {bar}
@@ -90,7 +94,7 @@ function OpeningDialog({ customers, customerId, opening, onClose, onSaved, bar }
         </div>
         <div className="flex items-center gap-2 border-t border-slate-200 px-5 py-3">
           {opening && <button onClick={remove} disabled={busy} className="btn-ghost text-rose-600"><Trash2 size={15} /> Xóa</button>}
-          <button onClick={onClose} className="btn-ghost ml-auto">Hủy</button>
+          <button onClick={(e) => confirmClose(e, onClose)} className="btn-ghost ml-auto">Hủy</button>
           <button onClick={save} disabled={busy || !!bar} className="btn-primary disabled:opacity-60"><Save size={15} /> Lưu</button>
         </div>
       </div>

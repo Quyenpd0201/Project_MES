@@ -1,7 +1,7 @@
 // backend/controllers/planningController.js
 const db = require('../../core/db');
 const { gateErrorResponse } = require('./materialGate');
-const { assertWorkersMatchStage, stageScope } = require('./stageScope');
+const { assertWorkersMatchStage, stageScope } = require('../../core/lib/stageScope');
 const { orderVisibleSql, productForStagesSql, applyStageView } = require('./stageView');
 const { allocRollCode } = require('../../core/lib/rolls');
 const { stockAvailability } = require('../../core/lib/availability');
