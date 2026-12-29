@@ -1,10 +1,9 @@
 // Lịch sản xuất theo máy (Gantt, màn Kế hoạch) — docs/specs/lich-san-xuat-theo-may.md
 const db = require('../../core/db');
-const { requirePerm, hasAppPerm } = require('../../core/requireAuth');
 const { UUID_RE } = require('../../core/lib/hrScope');
 const { isYmd } = require('../../core/lib/reportPeriod');
 const { gateErrorResponse } = require('./materialGate');
-const { STAGES, stageScope, assertStage, stageError } = require('./stageScope');
+const { STAGES, stageScope, canAssign, assertStage, stageError } = require('./stageScope');
 const { machineOfStageSql } = require('./stageView');
 const { loadTask } = require('./taskTransfer');
 
@@ -21,21 +20,6 @@ const TASK_SQL = `SELECT t.id, t.task_code, t.stage, t.quantity, t.status, t.shi
   JOIN production_orders po ON po.id = t.production_order_id
   JOIN products p ON p.id = po.product_id
   WHERE po.is_deleted = FALSE AND po.status <> 'Đã hủy' AND t.status <> 'Đã hủy'`;
-
-/** Tổ trưởng xếp việc của đội mình; công nhân trong đội chỉ xem; người không gắn đội cần quyền sửa sản xuất. */
-exports.canSchedule = async (req, res, next) => {
-  try {
-    const { stages, leaderUnitIds } = await stageScope(req);
-    if (leaderUnitIds.length) return next();
-    if (stages) return res.status(403).json({ message: 'Chỉ tổ trưởng mới xếp lịch được.' });
-    return requirePerm('production:edit')(req, res, next);
-  } catch (err) { return next(err); }
-};
-async function mayEdit(req) {
-  const { stages, leaderUnitIds } = await stageScope(req);
-  if (leaderUnitIds.length) return true;
-  return !stages && ['production', 'planning', 'workschedule', 'work_schedules', 'execution', 'orderstatus', 'prod_output'].some((a) => hasAppPerm(req, a, 'edit'));
-}
 
 // GET /api/planning/schedule?from=&to=
 exports.list = async (req, res) => {
@@ -55,7 +39,7 @@ exports.list = async (req, res) => {
           FROM (${TASK_SQL} AND po.status <> 'Hoàn thành' AND t.status <> 'Hoàn thành'
                 AND (t.planned_date IS NULL OR t.machine_id IS NULL OR ${END_SQL} < ${TODAY_SQL}) ${mine(1)}) x
          ORDER BY (x.priority = 'Cao') DESC NULLS LAST, x.due_date NULLS LAST, x.order_code, x.task_code LIMIT 1000`, P),
-      mayEdit(req),
+      canAssign(req),
     ]);
     const { rows: machines } = await db.query(
       `SELECT m.id, m.name, m.factory, m.machine_type, m.status FROM machines m

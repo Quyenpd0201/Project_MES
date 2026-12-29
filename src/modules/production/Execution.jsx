@@ -223,7 +223,7 @@ function TaskCard({ t, canEdit, onSaved, lookups }) {
             {isRunning && (
               <button onClick={pause} disabled={saving} className="btn-ghost text-amber-600 border-amber-200 hover:bg-amber-50"><Pause size={16} /> Tạm dừng</button>
             )}
-            {!isDone && (
+            {!isDone && t.can_reassign && (
               <button onClick={() => setShowReassign(true)} disabled={saving} className="btn-ghost"><UserCog size={16} /> {t.assigned_worker ? "Giao lại" : "Giao việc"}</button>
             )}
           </div>

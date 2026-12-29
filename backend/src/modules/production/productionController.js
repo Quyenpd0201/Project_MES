@@ -12,7 +12,7 @@ const { stockAvailability, assertAvailable } = require('../../core/lib/availabil
 const { orderSources, remaining, netByProduct, postReturn, materialNeeds, syncPendingSlip } = require('../../core/lib/materialReturns');
 const { issueSlipFIFO, SlipIssueError } = require('../../core/lib/slipIssue');
 const { isNewFlow, RUN_TASK_STATUSES, hasIssuedMaterials, assertCanRun, assertCanRecordOutput, gateErrorResponse, isQtyReached, canComplete, materialsProgress } = require('./materialGate');
-const { NEEDS_WORKER_SQL, stageScope, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage } = require('./stageScope');
+const { canAssign, NEEDS_WORKER_SQL, stageScope, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage } = require('./stageScope');
 const { orderVisibleSql, applyStageView } = require('./stageView');
 
 // Công đoạn cuối của 1 lệnh: 'Cắt' nếu có task Cắt, ngược lại 'Thổi'
@@ -896,7 +896,8 @@ exports.executionTasks = async (req, res) => {
       LEFT JOIN sales_orders so ON so.id = po.sales_order_id
       WHERE ${where.join(' AND ')}
       ORDER BY (t.status IN ('Hoàn thành','Đã hủy')) ASC, CASE WHEN po.priority = 'Cao' THEN 1 WHEN po.priority = 'Trung bình' THEN 2 ELSE 3 END, po.due_date NULLS LAST, t.planned_date NULLS LAST`, params);
-    res.json({ data: rows });
+    const can_reassign = await canAssign(req);
+    res.json({ data: rows.map((r) => ({ ...r, can_reassign })) });
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy công việc sản xuất' }); }
 };
 

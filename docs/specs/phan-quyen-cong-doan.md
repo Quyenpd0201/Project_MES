@@ -8,7 +8,9 @@
    Dòng cũ đang giao chéo mà không đổi người thì vẫn lưu được lệnh.
 4. Chuyển người sang tổ khác công đoạn (hoặc bỏ khỏi tổ): phải hết việc. "Còn việc" = mọi dòng chưa Hoàn thành / Đã hủy
    (kể cả "Chờ") của lệnh chưa Hoàn thành / Đã hủy. Chuyển giữa hai tổ cùng công đoạn: không chặn.
-5. Giao lại việc: tổ trưởng của công đoạn (chỉ giao cho người trong tổ mình), admin, hoặc người có quyền sửa sản xuất.
+5. Giao lại việc: tổ trưởng của công đoạn (chỉ giao cho người trong tổ mình), admin, hoặc người có quyền sửa sản xuất mà không gắn đội nào.
+   Công nhân trong đội không được (chủ dự án chốt 2026-12-29), áp cho mọi cửa: giao lại, đổi máy, xếp / dời lịch, bảng phân công của lệnh
+   (chỉ ghi được sản lượng, phế, trạng thái, ghi chú). Một định nghĩa: `canAssign` / `requireAssign` trong `stageScope.js`.
    - Người cũ giữ phần đã làm. SL ghi trên dòng việc → dòng đó Hoàn thành + nhập kho; cuộn đã ghi trên mobile giữ nguyên.
    - Người mới nhận phần còn lại (SL kế hoạch − đã làm). Chưa làm gì → chỉ đổi người.
    - Đã làm đủ → không giao lại, bấm kết thúc việc.

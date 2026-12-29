@@ -3,6 +3,7 @@
 //  - "còn việc" = dòng phân công chưa xong của lệnh chưa đóng (OPEN_WORK_SQL).
 const db = require('../../core/db');
 const { STAGE_NO } = require('../../core/lib/rolls');
+const { requirePerm, hasAppPerm } = require('../../core/requireAuth');
 const { GateError } = require('./materialGate');
 
 const STAGES = Object.keys(STAGE_NO);
@@ -39,6 +40,24 @@ async function assertStage(req, ...stages) {
   if (out) throw stageError(403, `Bạn thuộc công đoạn ${mine.join(', ')} — không xem / thao tác được việc ${out}.`);
 }
 
+// Cùng nhóm app mà requirePerm('production:edit') chấp nhận
+const EDIT_APPS = ['production', 'planning', 'workschedule', 'work_schedules', 'execution', 'orderstatus', 'prod_output'];
+/** Được phân công (đổi người, đổi máy, xếp lịch): tổ trưởng; admin; người không gắn đội có quyền sửa sản xuất. Công nhân trong đội: không. */
+async function canAssign(req) {
+  const { stages, leaderUnitIds } = await stageScope(req);
+  return !!leaderUnitIds.length || (!stages && EDIT_APPS.some((a) => hasAppPerm(req, a, 'edit')));
+}
+/** Middleware của canAssign cho các route phân công. */
+const requireAssign = async (req, res, next) => {
+  try {
+    const { stages, leaderUnitIds } = await stageScope(req);
+    if (leaderUnitIds.length) return next();
+    if (stages) return res.status(403).json({ message: 'Chỉ tổ trưởng mới đổi người, đổi máy hoặc xếp lịch được.' });
+    return requirePerm('production:edit')(req, res, next);
+  } catch (err) { return next(err); }
+};
+
+const ASSIGN_FIELDS = ['stage', 'quantity', 'machine_id', 'shift', 'planned_date', 'planned_end_date', 'assigned_team', 'assigned_worker', 'assigned_worker_id', 'output_product_id'];
 const FIELDS = ['stage', 'quantity', 'actual_qty', 'scrap_qty', 'machine_id', 'shift', 'planned_date', 'planned_end_date',
   'assigned_team', 'assigned_worker', 'assigned_worker_id', 'status', 'note', 'output_product_id'];
 const NUM = new Set(['quantity', 'actual_qty', 'scrap_qty']);
@@ -53,17 +72,19 @@ const norm = (k, v) => {
   return k.startsWith('planned_') ? dayOf(v) : String(v);
 };
 
-/** Lưu phân công cả lệnh: người bị giới hạn không được thêm / xóa / sửa dòng của công đoạn khác. */
+/** Lưu phân công cả lệnh: người bị giới hạn không được thêm / xóa / sửa dòng của công đoạn khác; công nhân chỉ ghi kết quả, không đổi phân công. */
 async function assertOnlyOwnStageChanged(req, prevRows, tasks) {
-  const { stages: mine } = await stageScope(req);
+  const { stages: mine, leaderUnitIds } = await stageScope(req);
   if (!mine) return;
+  const leaderOnly = () => { if (!leaderUnitIds.length) throw stageError(403, 'Chỉ tổ trưởng mới đổi được phân công (người, máy, ngày, số lượng, thêm / xóa dòng).'); };
   const prev = new Map(prevRows.map((r) => [r.task_code, r]));
   const sent = new Set(tasks.map((t) => t.task_code).filter(Boolean));
-  for (const r of prevRows) if (!sent.has(r.task_code)) await assertStage(req, r.stage);
+  for (const r of prevRows) if (!sent.has(r.task_code)) { await assertStage(req, r.stage); leaderOnly(); }
   for (const t of tasks) {
     const p = prev.get(t.task_code);
-    if (!p) { await assertStage(req, t.stage); continue; }
+    if (!p) { await assertStage(req, t.stage); leaderOnly(); continue; }
     if (FIELDS.some((k) => norm(k, t[k]) !== norm(k, p[k]))) await assertStage(req, p.stage, t.stage);
+    if (ASSIGN_FIELDS.some((k) => norm(k, t[k]) !== norm(k, p[k]))) leaderOnly();
   }
 }
 
@@ -115,4 +136,4 @@ async function unitFactory(client, unitId) {
       GROUP BY e.factory ORDER BY count(*) DESC, e.factory LIMIT 1`, [unitId])).rows[0]?.factory || null;
 }
 
-module.exports = { STAGES, NEEDS_WORKER_SQL, stageError, stageScope, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage, openWorkError, unitFactory };
+module.exports = { STAGES, NEEDS_WORKER_SQL, stageError, stageScope, canAssign, requireAssign, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage, openWorkError, unitFactory };

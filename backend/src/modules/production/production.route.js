@@ -3,7 +3,7 @@ const router = express.Router();
 const { requirePerm } = require('../../core/requireAuth');
 const production = require('./productionController');
 const reassign = require('./taskReassignController');
-const { canSchedule } = require('./scheduleController');
+const { requireAssign } = require('./stageScope');
 const { uuidParam } = require('../../core/lib/validate');
 
 // Mọi route :id / :taskId của router này: không phải UUID → 404 trước khi chạm CSDL (cùng câu notUuid trong controller)
@@ -18,17 +18,17 @@ router.post('/production-orders/check-material-cap',
   production.checkMaterialCap);
 router.get('/production-orders/:id', production.getById);
 router.put('/production-orders/:id', requirePerm('production:edit'), production.update);
-router.put('/production-orders/:id/schedule', requirePerm('production:edit'), production.schedule);
-router.put('/production-orders/:id/reschedule', requirePerm('production:edit'), production.reschedule);
+router.put('/production-orders/:id/schedule', requireAssign, production.schedule);
+router.put('/production-orders/:id/reschedule', requireAssign, production.reschedule);
 router.get('/production/gantt', production.gantt);
 router.get('/production/machine-availability', production.machineAvailability);
 router.get('/production/execution', production.executionTasks);
 router.get('/production/task-by-code/:code', production.getTaskByCode);
 router.put('/production/tasks/:taskId', requirePerm('production:edit'), production.updateTask);
 router.post('/production/tasks/:taskId/reopen', production.reopenTask);
-router.get('/production/tasks/:taskId/reassign', reassign.canReassign, reassign.options); // giao lại việc cho người khác
-router.post('/production/tasks/:taskId/reassign', reassign.canReassign, reassign.reassign);
-router.post('/production/tasks/:taskId/change-machine', canSchedule, reassign.changeMachine); // đổi máy khi đang làm
+router.get('/production/tasks/:taskId/reassign', requireAssign, reassign.options); // giao lại việc cho người khác
+router.post('/production/tasks/:taskId/reassign', requireAssign, reassign.reassign);
+router.post('/production/tasks/:taskId/change-machine', requireAssign, reassign.changeMachine); // đổi máy khi đang làm
 router.get('/production-orders/:id/tasks', production.getTasks);
 router.get('/production-orders/:id/roll-availability', production.rollAvailability);
 router.put('/production-orders/:id/tasks', requirePerm('production:edit'), production.saveTasks);

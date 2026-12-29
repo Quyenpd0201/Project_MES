@@ -1,20 +1,11 @@
 // Giao lại việc cho người khác / chuyển sang máy khác (docs/specs/phan-quyen-cong-doan.md): bên cũ giữ phần đã làm, bên mới nhận phần còn lại.
 const db = require('../../core/db');
-const { requirePerm } = require('../../core/requireAuth');
 const { stockErrorResponse } = require('../../core/lib/stock');
 const { UUID_RE } = require('../../core/lib/hrScope');
 const { gateErrorResponse } = require('./materialGate');
 const { stageScope, assertStage, stageError } = require('./stageScope');
 const { loadTask, assertOpen, assertRemaining, moveRemaining } = require('./taskTransfer');
 const { checkMachine, clashWarning } = require('./scheduleController');
-
-/** Tổ trưởng của công đoạn đi qua; người khác phải có quyền sửa sản xuất (admin luôn có). */
-exports.canReassign = async (req, res, next) => {
-  try {
-    if ((await stageScope(req)).leaderUnitIds.length) return next();
-    return requirePerm('production:edit')(req, res, next);
-  } catch (err) { return next(err); }
-};
 
 // GET /api/production/tasks/:taskId/reassign — số đã làm / còn lại + những người nhận được việc này
 exports.options = async (req, res) => {
