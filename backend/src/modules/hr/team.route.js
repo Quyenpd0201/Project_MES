@@ -89,3 +89,4 @@ router.post('/hr/team/punch', requireTeamLeader, perUser(120), (req, res, next) 
 }, k.punch);
 
 module.exports = router;
+module.exports.requireTeamLeader = requireTeamLeader;

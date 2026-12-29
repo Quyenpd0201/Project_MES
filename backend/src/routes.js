@@ -6,6 +6,8 @@ const requireAuth = require('./core/requireAuth');
 router.use('/auth', require('./modules/auth/auth.route'));
 router.use('/', require('./modules/hr/kiosk.route')); // [HR-G2] kiosk + ảnh ký có hạn (public) — 2026-10-23, CHƯA PHÁT HÀNH
 
+router.use('/', require('./modules/production/station.route')); // máy chung của tổ: phiên riêng, bấm tên + PIN
+
 // ========================================================
 // Toàn bộ route bên dưới yêu cầu xác thực hợp lệ
 // ========================================================

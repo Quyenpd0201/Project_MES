@@ -58,6 +58,21 @@ const requireAssign = async (req, res, next) => {
 };
 
 const ASSIGN_FIELDS = ['stage', 'quantity', 'machine_id', 'shift', 'planned_date', 'planned_end_date', 'assigned_team', 'assigned_worker', 'assigned_worker_id', 'output_product_id'];
+/** Như assertStage; phiên công nhân trên máy chung (req.stationWorker) thì việc phải đang giao cho chính người đó. */
+async function assertTask(req, row) {
+  await assertStage(req, row.stage);
+  const me = req.stationWorker;
+  if (!me) return;
+  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const mine = row.assigned_worker_id ? row.assigned_worker_id === me.id : same(row.assigned_worker, me.name);
+  if (!mine) throw stageError(403, 'Việc này không giao cho bạn — hãy tải lại danh sách việc.');
+}
+/** Hoàn thành / kết thúc việc: công nhân trong đội không được (chủ dự án chốt 2026-12-29). */
+async function assertCanFinish(req) {
+  const { stages, leaderUnitIds } = await stageScope(req);
+  if (stages && !leaderUnitIds.length) throw stageError(403, 'Chỉ tổ trưởng mới bấm Hoàn thành được — hãy báo tổ trưởng.');
+}
+
 const FIELDS = ['stage', 'quantity', 'actual_qty', 'scrap_qty', 'machine_id', 'shift', 'planned_date', 'planned_end_date',
   'assigned_team', 'assigned_worker', 'assigned_worker_id', 'status', 'note', 'output_product_id'];
 const NUM = new Set(['quantity', 'actual_qty', 'scrap_qty']);
@@ -136,4 +151,4 @@ async function unitFactory(client, unitId) {
       GROUP BY e.factory ORDER BY count(*) DESC, e.factory LIMIT 1`, [unitId])).rows[0]?.factory || null;
 }
 
-module.exports = { STAGES, NEEDS_WORKER_SQL, stageError, stageScope, canAssign, requireAssign, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage, openWorkError, unitFactory };
+module.exports = { STAGES, NEEDS_WORKER_SQL, OWNS_TASK_SQL, assertTask, assertCanFinish, stageError, stageScope, canAssign, requireAssign, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage, openWorkError, unitFactory };

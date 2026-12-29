@@ -12,7 +12,7 @@ const { stockAvailability, assertAvailable } = require('../../core/lib/availabil
 const { orderSources, remaining, netByProduct, postReturn, materialNeeds, syncPendingSlip } = require('../../core/lib/materialReturns');
 const { issueSlipFIFO, SlipIssueError } = require('../../core/lib/slipIssue');
 const { isNewFlow, RUN_TASK_STATUSES, hasIssuedMaterials, assertCanRun, assertCanRecordOutput, gateErrorResponse, isQtyReached, canComplete, materialsProgress } = require('./materialGate');
-const { canAssign, NEEDS_WORKER_SQL, stageScope, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage } = require('./stageScope');
+const { assertTask, assertCanFinish, canAssign, NEEDS_WORKER_SQL, stageScope, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage } = require('./stageScope');
 const { orderVisibleSql, applyStageView } = require('./stageView');
 
 // Công đoạn cuối của 1 lệnh: 'Cắt' nếu có task Cắt, ngược lại 'Thổi'
@@ -1352,11 +1352,11 @@ exports.updateTask = async (req, res) => {
     await client.query('BEGIN');
     // Khoá dòng lệnh để không chạy song song với sửa lệnh / lưu phân công.
     const own = (await client.query(
-      `SELECT po.id, po.order_code, po.nvl_strict, po.status AS po_status, t.status AS task_status, t.stage
+      `SELECT po.id, po.order_code, po.nvl_strict, po.status AS po_status, t.status AS task_status, t.stage, t.assigned_worker, t.assigned_worker_id
        FROM production_tasks t JOIN production_orders po ON po.id = t.production_order_id
        WHERE t.id = $1 AND po.is_deleted = FALSE FOR UPDATE OF po`, [taskId])).rows[0];
     if (!own) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Không tìm thấy lô' }); }
-    await assertStage(req, own.stage);
+    await assertTask(req, own);
     if (own.po_status === 'Đã hủy') {
       await client.query('ROLLBACK');
       return res.status(400).json({ message: 'Lệnh sản xuất đã Hủy — không cập nhật lô được.' });
@@ -1585,6 +1585,7 @@ exports.completeTasks = async (req, res) => {
       [poId, rawCodes])).rows;
     const byCode = new Map(rows.map(r => [r.task_code, r]));
     await assertStage(req, ...rows.map((r) => r.stage));
+    await assertCanFinish(req);
     // Ghi kho Thổi TRƯỚC Cắt (bất kể thứ tự client gửi): cuộn vừa thổi phải có trong BTP để Cắt cùng đợt trừ được.
     const stageRank = (c) => { const s = byCode.get(c)?.stage; return s === 'Thổi' ? 0 : s === 'Cắt' ? 2 : 1; };
     const codes = [...rawCodes].sort((a, b) => stageRank(a) - stageRank(b));
@@ -1647,7 +1648,8 @@ exports.recordRolls = async (req, res) => {
     const tpl = (await client.query(
       `SELECT * FROM production_tasks WHERE production_order_id = $1 AND task_code = $2 FOR UPDATE`, [poId, tplCode])).rows[0];
     if (!tpl) return bail(404, 'Không tìm thấy dòng việc — có thể vừa bị sửa trên web, hãy tải lại.');
-    await assertStage(req, tpl.stage);
+    await assertTask(req, tpl);
+    if (finish) await assertCanFinish(req);
     if (!rollsLib.STAGE_NO[tpl.stage]) return bail(400, `Công đoạn "${tpl.stage}" không ghi theo cuộn.`);
     if (tpl.status === 'Hoàn thành' && weights.length) return bail(400, 'Dòng việc đã Hoàn thành — không ghi thêm cuộn.');
     const lacks = [];

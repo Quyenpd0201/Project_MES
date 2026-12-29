@@ -140,11 +140,16 @@ async function lastPunch(conn, employeeId, before) {
 }
 
 // ── Nhập PIN ─────────────────────────────────────────────────────────────
-exports.identify = async (req, res) => {
+/**
+ * Kiểm PIN (đếm sai, khóa tăng dần theo người và theo máy) — dùng chung cho chấm công và máy chung của tổ.
+ * Cần req.kiosk { id, org_unit_id }. Trả { error: [mã, câu báo] } hoặc { e, last, s }.
+ */
+exports.verifyEmployeePin = async (req) => {
+  const fail = (status, message) => ({ error: [status, message] });
   const { employee_id: empId, employee_code: empCode, pin } = req.body || {};
-  if (!pin || !/^\d{4,8}$/.test(String(pin))) return res.status(400).json({ message: 'Vui lòng nhập PIN (4–8 chữ số)' });
+  if (!pin || !/^\d{4,8}$/.test(String(pin))) return fail(400, 'Vui lòng nhập PIN (4–8 chữ số)');
   if (deviceFailCount(failKey(req)) >= DEVICE_FAIL_MAX) {
-    return res.status(429).json({ message: 'Tablet nhập sai PIN quá nhiều lần — tạm khóa 10 phút, báo trưởng tổ' });
+    return fail(429, 'Tablet nhập sai PIN quá nhiều lần — tạm khóa 10 phút, báo trưởng tổ');
   }
   const byCode = !empId && !!empCode; // "Người xưởng khác": mọi lỗi trả cùng 1 thông báo → không dò được mã NV
   const s = await getAppSettings(db);
@@ -167,15 +172,15 @@ exports.identify = async (req, res) => {
     }
     if (!e || !e.pin_hash) {
       await client.query('ROLLBACK');
-      if (byCode) { recordDeviceFail(failKey(req)); return res.status(401).json({ message: GENERIC_CODE_ERROR }); }
-      if (!e) return res.status(404).json({ message: 'Không tìm thấy nhân viên' });
-      return res.status(400).json({ message: 'Bạn chưa có PIN chấm công — vui lòng gặp trưởng tổ để được cấp PIN' });
+      if (byCode) { recordDeviceFail(failKey(req)); return fail(401, GENERIC_CODE_ERROR); }
+      if (!e) return fail(404, 'Không tìm thấy nhân viên');
+      return fail(400, 'Bạn chưa có PIN chấm công — vui lòng gặp trưởng tổ để được cấp PIN');
     }
     if (e.pin_locked_until && new Date(e.pin_locked_until) > new Date()) {
       await client.query('ROLLBACK');
-      if (byCode) { recordDeviceFail(failKey(req)); return res.status(401).json({ message: GENERIC_CODE_ERROR }); }
+      if (byCode) { recordDeviceFail(failKey(req)); return fail(401, GENERIC_CODE_ERROR); }
       const t = new Date(e.pin_locked_until).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
-      return res.status(423).json({ message: `PIN đang bị khóa đến ${t} do nhập sai nhiều lần — gặp trưởng tổ để mở khóa` });
+      return fail(423, `PIN đang bị khóa đến ${t} do nhập sai nhiều lần — gặp trưởng tổ để mở khóa`);
     }
     if (!verifyPin(pin, e.pin_hash)) {
       recordDeviceFail(failKey(req));
@@ -190,29 +195,35 @@ exports.identify = async (req, res) => {
       const locked = u.pin_failed_count % s.hr_pin_max_fail === 0;
       if (locked) await logHr(client, kioskReq(req), { action: 'pin_locked', entity: 'employee', entityId: e.id, after: { device_id: req.kiosk.id, fails: u.pin_failed_count } });
       await client.query('COMMIT');
-      if (byCode) return res.status(401).json({ message: GENERIC_CODE_ERROR });
+      if (byCode) return fail(401, GENERIC_CODE_ERROR);
       if (locked) {
         const mins = Math.round((new Date(u.pin_locked_until) - Date.now()) / 60000);
-        return res.status(423).json({ message: `Nhập sai PIN ${s.hr_pin_max_fail} lần — PIN bị khóa ${mins} phút` });
+        return fail(423, `Nhập sai PIN ${s.hr_pin_max_fail} lần — PIN bị khóa ${mins} phút`);
       }
-      return res.status(401).json({ message: `PIN không đúng — còn ${s.hr_pin_max_fail - (u.pin_failed_count % s.hr_pin_max_fail)} lần thử` });
+      return fail(401, `PIN không đúng — còn ${s.hr_pin_max_fail - (u.pin_failed_count % s.hr_pin_max_fail)} lần thử`);
     }
     if (e.pin_failed_count) await client.query('UPDATE employees SET pin_failed_count = 0 WHERE id = $1', [e.id]);
     const last = await lastPunch(client, e.id, new Date());
     await client.query('COMMIT');
-    const d = decideDirection(last, new Date(), { dedupeMin: s.hr_punch_dedupe_min, maxOpenHours: MAX_OPEN_HOURS });
-    const consent = consentState(e, s.hr_consent_version);
-    res.json({
-      session: issueSession(e.id, req.kiosk.id),
-      employee: { id: e.id, name: e.name, employee_code: e.employee_code },
-      expected_direction: d.duplicate ? last.direction : d.direction,
-      needs_consent: consent === 'needed', photo_required: consent !== 'refused',
-      consent_version: s.hr_consent_version,
-    });
+    return { e, last, s };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally { client.release(); }
+};
+
+exports.identify = async (req, res) => {
+  const { error, e, last, s } = await exports.verifyEmployeePin(req);
+  if (error) return res.status(error[0]).json({ message: error[1] });
+  const d = decideDirection(last, new Date(), { dedupeMin: s.hr_punch_dedupe_min, maxOpenHours: MAX_OPEN_HOURS });
+  const consent = consentState(e, s.hr_consent_version);
+  res.json({
+    session: issueSession(e.id, req.kiosk.id),
+    employee: { id: e.id, name: e.name, employee_code: e.employee_code },
+    expected_direction: d.duplicate ? last.direction : d.direction,
+    needs_consent: consent === 'needed', photo_required: consent !== 'refused',
+    consent_version: s.hr_consent_version,
+  });
 };
 
 // ── [HR-MOBILE] Nhận diện bằng TÀI KHOẢN + MẬT KHẨU app (tablet của tổ, app mobile) ──────
