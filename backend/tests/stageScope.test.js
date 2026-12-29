@@ -46,7 +46,7 @@ before(async () => {
   blow = await unit('Thổi'); cut = await unit('Cắt');
   admin = await makeUser({ isAdmin: true });
   viewer = await makeUser({ permissions: { execution: { view: 'ALLOW' } } });
-  planner = await makeUser({ permissions: EDIT });
+  planner = await makeUser({ permissions: { ...EDIT, production: { view: 'ALLOW' } } }); // không gắn đội: thấy hết là nhờ quyền xem Lệnh sản xuất
   blowLead = await makeUser({ permissions: EDIT });
   cutLead = await makeUser({ permissions: EDIT });
   await db.query('INSERT INTO org_unit_managers (user_id, org_unit_id) VALUES ($1, $2), ($3, $4)', [blowLead.id, blow, cutLead.id, cut]);
@@ -69,13 +69,41 @@ test('Tổ trưởng chỉ thấy công đoạn của mình; admin / người l�
   assert.equal(r.body.data[0].needs_worker, true, 'việc Cắt giao người Thổi phải báo cần giao lại');
 });
 
+test('Chỉ có quyền Thực thi: thấy việc của đội mình, không mở thêm Lệnh sản xuất', async () => {
+  const both = await mkOrder(w); const cutOnly = await mkOrder(w); const b = await emp(blow); const c = await emp(cut);
+  const t = await addTask(both, 'Thổi', b); const k = await addTask(both, 'Cắt', c); await addTask(cutOnly, 'Cắt', c);
+  const list = async (u, po) => (await as(u, 'GET', `/production/execution?q=${po.order_code}`)).body.data.map((x) => x.stage);
+  assert.deepEqual(await list(blowLead, both), ['Thổi']); assert.deepEqual(await list(blowLead, cutOnly), []);
+  assert.equal((await as(blowLead, 'GET', `/production/task-by-code/${t.task_code}`)).status, 200);
+  assert.equal((await as(blowLead, 'GET', `/production-orders/${both.id}/tasks`)).status, 200);
+  assert.equal((await as(blowLead, 'GET', `/production-orders/${cutOnly.id}/tasks`)).status, 404, 'lệnh không có việc của đội');
+  // ghi phế: chỉ thấy lệnh có việc của người trong đội mình
+  const wos = async (u, e) => (await as(u, 'GET', `/scrap/daily-wos?worker_name=${encodeURIComponent(e.name)}`)).body;
+  const scrapLead = await makeUser({ permissions: { ...EDIT, scrap: { view: 'ALLOW', create: 'ALLOW' } } });
+  await db.query('INSERT INTO org_unit_managers (user_id, org_unit_id) VALUES ($1, $2)', [scrapLead.id, blow]);
+  assert.deepEqual((await wos(scrapLead, b)).map((x) => x.order_code), [both.order_code]);
+  assert.deepEqual(await wos(scrapLead, c), []);
+  // không mở thêm: chi tiết lệnh, danh sách lệnh, Gantt
+  assert.equal((await as(blowLead, 'GET', `/production-orders/${both.id}`)).status, 404);
+  assert.equal((await as(blowLead, 'GET', '/production-orders')).body.data.length, 0);
+  assert.equal((await as(blowLead, 'GET', '/production/gantt')).body.data.length, 0);
+  // không gắn đội, hoặc có đội mà không có quyền Thực thi → không thấy
+  assert.deepEqual(await list(viewer, both), []);
+  assert.equal((await as(viewer, 'GET', `/production/task-by-code/${t.task_code}`)).status, 404);
+  const noExec = await makeUser({ permissions: { scrap: { view: 'ALLOW' } } });
+  await db.query('INSERT INTO org_unit_managers (user_id, org_unit_id) VALUES ($1, $2)', [noExec.id, blow]);
+  assert.deepEqual(await list(noExec, both), []);
+  assert.equal((await as(noExec, 'GET', `/production-orders/${both.id}/tasks`)).status, 404);
+  assert.ok(k.id);
+});
+
 test('Ghi việc khác công đoạn → 403 ở mọi cửa', async () => {
   const po = await mkOrder(w); const e = await emp(cut);
   const t = await addTask(po, 'Cắt', e, { actual: 5 });
   assert.equal((await as(blowLead, 'PUT', `/production/tasks/${t.id}`, { status: 'Dừng sản xuất' })).status, 403);
   assert.equal((await as(blowLead, 'POST', `/production-orders/${po.id}/record-rolls`, { task_code: t.task_code, weights: [5] })).status, 403);
   assert.equal((await as(blowLead, 'POST', `/production-orders/${po.id}/complete-tasks`, { tasks: [{ task_code: t.task_code }] })).status, 403);
-  assert.equal((await as(blowLead, 'GET', `/production/task-by-code/${t.task_code}`)).status, 403);
+  assert.equal((await as(blowLead, 'GET', `/production/task-by-code/${t.task_code}`)).status, 404); // như mã không tồn tại (S1-21)
   const rows = (await as(admin, 'GET', `/production-orders/${po.id}/tasks`)).body.data;
   assert.equal((await saveTasksLocked(srv.base, blowLead.token, po.id, rows.map((r) => ({ ...r, actual_qty: 9 })))).status, 403);
   assert.equal((await saveTasksLocked(srv.base, blowLead.token, po.id, [])).status, 403);
@@ -231,6 +259,7 @@ test('Chỉ tổ trưởng mới đổi người / máy / phân công / dời l�
   const r = await save(cn, set({ actual_qty: 20 }));
   assert.equal(r.status, 200, `công nhân vẫn ghi được sản lượng: ${JSON.stringify(r.body)}`);
   assert.equal(Number((await task(t.id)).actual_qty), 20); assert.equal((await task(t.id)).assigned_worker_id, a.id);
+  const watcher = await makeUser({ permissions: { execution: { view: 'ALLOW' }, production: { view: 'ALLOW' } } }); // chỉ xem
   const q = async (u) => (await as(u, 'GET', `/production/execution?q=${po.order_code}`)).body.data[0]?.can_reassign;
-  assert.deepEqual([await q(cn), await q(blowLead), await q(admin), await q(planner), await q(viewer)], [false, true, true, true, false]);
+  assert.deepEqual([await q(cn), await q(blowLead), await q(admin), await q(planner), await q(watcher)], [false, true, true, true, false]);
 });

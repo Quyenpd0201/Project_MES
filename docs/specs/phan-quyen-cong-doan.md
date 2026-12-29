@@ -4,6 +4,10 @@
 1. Mỗi tổ có một công đoạn (`org_units.stage`: Thổi / Cắt / trống). Tổ trưởng và người thuộc tổ chỉ thấy, chỉ ghi
    việc của công đoạn đó. Admin và tài khoản không gắn tổ nào có công đoạn: không bị giới hạn.
 2. Kiểm ở máy chủ (danh sách việc, Gantt, tra mã, đổi trạng thái, ghi cuộn, hoàn thành, lưu phân công) → sai công đoạn: 403.
+   - **Quyền xem việc** (chủ dự án chốt 2026-12-29): có quyền xem Thực thi và gắn đội thì thấy việc của đội mình, không cần quyền xem Lệnh sản xuất.
+     Áp cho 5 đường: danh sách Thực thi, việc của một lệnh, tra mã việc, hai danh sách việc ở màn ghi phế. Không mở chi tiết lệnh, danh sách lệnh, Gantt, NVL.
+     Chưa gắn đội thì vẫn cần quyền xem Lệnh sản xuất. Ngoài phạm vi → như không tồn tại (404 / danh sách trống).
+     Một định nghĩa: `taskScopeCond` / `denyTasksOutOfScope` trong `core/lib/scopeGuard.js`.
 3. Không giao việc công đoạn này cho người của tổ công đoạn khác → 400. Người chưa xếp tổ có công đoạn: chưa chặn.
    Dòng cũ đang giao chéo mà không đổi người thì vẫn lưu được lệnh.
 4. Chuyển người sang tổ khác công đoạn (hoặc bỏ khỏi tổ): phải hết việc. "Còn việc" = mọi dòng chưa Hoàn thành / Đã hủy

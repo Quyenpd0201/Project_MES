@@ -3,7 +3,7 @@
 // productionController.js giữ vai trò mặt tiền, xuất lại đúng các tên cũ.
 const db = require('../../core/db');
 // S1-21: chốt chặn phạm vi dữ liệu cho các đường đọc theo một lệnh — MỘT định nghĩa (luật 10).
-const { denyOutOfScope, poScopeCond } = require('../../core/lib/scopeGuard');
+const { taskScopeCond, denyTasksOutOfScope } = require('../../core/lib/scopeGuard');
 const { applyStock, stockErrorResponse, whOutboundOkSql, whInboundOkSql } = require('../../core/lib/stock');
 const rollsLib = require('../../core/lib/rolls');
 const { allocRollCode } = rollsLib;
@@ -53,7 +53,7 @@ function orderStructureError(productType, stages, productTypes) {
 // GET /api/production-orders/:id/tasks
 exports.getTasks = async (req, res) => {
   if (notUuid(res, req.params.id)) return;
-  if (await denyOutOfScope(req, res, req.params.id)) return;   // S1-21
+  if (await denyTasksOutOfScope(req, res, req.params.id)) return;   // S1-21
   try {
     const { rows } = await db.query(`
       SELECT t.*, m.name AS machine_name, m.factory AS machine_factory
@@ -77,7 +77,7 @@ exports.executionTasks = async (req, res) => {
     if (stages) { where.push(`t.stage = ANY($${i++})`); params.push(stages); }
     if (q)      { where.push(`(po.order_code ILIKE $${i} OR p.product_name ILIKE $${i} OR p.product_code ILIKE $${i})`); params.push(`%${q}%`); i++; }
     // S1-21: lọc phạm vi nhà máy. Gọi SAU khi mọi bộ lọc đã push để $n không lệch.
-    where.push(`(${poScopeCond(req, params)})`);
+    where.push(`(${await taskScopeCond(req, params)})`);
     const { rows } = await db.query(`
       SELECT t.id, t.task_code, t.stage, t.quantity, t.actual_qty, t.scrap_qty, t.status, t.shift,
              t.planned_date, t.planned_end_date, t.assigned_team, t.assigned_worker, t.assigned_worker_id, -- blow_pending: còn dòng Thổi chưa xong → tablet khóa việc Cắt (chốt 2026-12-17)
@@ -110,7 +110,7 @@ exports.executionTasks = async (req, res) => {
 exports.getTaskByCode = async (req, res) => {
   try {
     const codeParams = [req.params.code];
-    const codeScope = poScopeCond(req, codeParams);   // S1-21
+    const codeScope = await taskScopeCond(req, codeParams);   // S1-21
     const { rows } = await db.query(`
       SELECT t.*, m.name AS machine_name,
              po.order_code, po.quantity AS order_quantity, po.attr_color, po.attr_size, po.attr_thickness, po.unit,
