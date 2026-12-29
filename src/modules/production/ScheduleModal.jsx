@@ -5,8 +5,8 @@ import { machinesForStage } from "../../productionDefaults.js";
 import { inputCls, statusClass, toast } from "../../ui.js";
 import { DialogBehavior, confirmClose, DateInput, Select } from "../../components.jsx";
 import WorkerSelect, { withWorker } from "./WorkerSelect.jsx";
-import OrderLockBar from "./OrderLockBar.jsx";
-import { useOrderLock } from "./useOrderLock.js";
+import EditLockBar from "../../EditLockBar.jsx";
+import { useEditLock } from "../../useEditLock.js";
 
 /* ---- Modal lập lịch (popup) ---- */
 export default function ScheduleModal({ lookups, order, onClose, onSaved }) {
@@ -15,7 +15,7 @@ export default function ScheduleModal({ lookups, order, onClose, onSaved }) {
   const onCloseRef = useRef(onClose); onCloseRef.current = onClose;
 
   // Mở hộp = vào chế độ Sửa: giữ khóa trước rồi mới tải. Người khác đang sửa thì chỉ xem.
-  const lock = useOrderLock(order.id);
+  const lock = useEditLock(`/production-orders/${order.id}`);
   const { acquire } = lock;
   const load = React.useCallback(() => production.getTasks(order.id).then((d) => { setTasks(d); setLoading(false); })
     .catch(e => { toast.error("Lỗi tải phân công: " + e.message); onCloseRef.current(); }), [order.id]);
@@ -52,7 +52,7 @@ export default function ScheduleModal({ lookups, order, onClose, onSaved }) {
           <button onClick={(e) => confirmClose(e, onClose)} className="text-slate-400 hover:text-slate-600">&times;</button>
         </div>
         <div className="p-4 overflow-y-auto space-y-3">
-          <OrderLockBar orderId={order.id} lock={lock} onResume={resume} />
+          <EditLockBar lock={lock} onResume={resume} />
           {loading ? <p className="text-slate-500">Đang tải…</p> : (
             <div className="overflow-x-auto border border-slate-200 rounded-lg">
               <table className="w-full text-sm">

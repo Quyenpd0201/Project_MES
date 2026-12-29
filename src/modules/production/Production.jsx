@@ -12,8 +12,8 @@ import { SpecFields } from "../../SpecFields.jsx";
 import ProductionGantt from "./ProductionGantt.jsx";
 import WorkerSelect, { withWorker } from "./WorkerSelect.jsx";
 import ScheduleModal from "./ScheduleModal.jsx";
-import OrderLockBar from "./OrderLockBar.jsx";
-import { useOrderLock, withOrderLock } from "./useOrderLock.js";
+import EditLockBar from "../../EditLockBar.jsx";
+import { useEditLock, withEditLock } from "../../useEditLock.js";
 
 // Trả NVL thừa về kho: liệt kê từng phần đã xuất (NVL · lô · vị trí), không trả vượt phần còn lại
 // progress: materials_progress của lệnh mới (spec 10.13: tổng trả mỗi NVL ≤ Còn lại); lệnh cũ = null.
@@ -457,7 +457,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
   }, [editId]); // eslint-disable-line
   useEffect(() => { loadData(); }, [loadData]);
   // Chế độ Sửa: mỗi lệnh chỉ một người (docs/specs/khoa-sua-lenh-san-xuat.md). Giữ khóa trước, tải bản mới nhất rồi mới cho sửa.
-  const lock = useOrderLock(editId);
+  const lock = useEditLock(editId && `/production-orders/${editId}`);
   const [entering, setEntering] = useState(false);
   const startEdit = async () => {
     setEntering(true);
@@ -596,7 +596,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
       } else {
         // Tạo mới: lưu NVL (mix_ratio + material_type) cùng lệnh, rồi lưu số kg NVL cấp
         const created = await production.create({ ...f, mix_ratio: mixRatio, finishing });
-        if (created?.id && matLines.length && !(await withOrderLock(created.id, () => saveMats(created.id)))) { onSaved(created?.id); return; } // lệnh đã tạo → mở chi tiết để nhập lại NVL
+        if (created?.id && matLines.length && !(await withEditLock(`/production-orders/${created.id}`, () => saveMats(created.id)))) { onSaved(created?.id); return; } // lệnh đã tạo → mở chi tiết để nhập lại NVL
         toast.success("Tạo lệnh sản xuất mới thành công");
         onSaved(created?.id); // tạo mới → ở lại màn chi tiết của bản ghi vừa tạo
       }
@@ -694,7 +694,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
           <button onClick={save} disabled={saving || (!!editId && !lock.held)} className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu lệnh sản xuất"}</button>
         </>)} />
 
-      {editId && <OrderLockBar orderId={editId} lock={lock} onResume={resumeEdit} />}
+      {editId && <EditLockBar lock={lock} onResume={resumeEdit} />}
 
       <fieldset disabled={!editing} className="space-y-5">
       <Section title="Thông tin sản xuất cơ bản">

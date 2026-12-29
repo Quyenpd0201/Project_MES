@@ -6,6 +6,8 @@ const bomApi = resource("boms");
 import {  inputCls, fmt, statusClass , toast } from "../../ui.js";
 import { PageHeader, Section, ListHeader, DataTable, UnitSelect, useSaving, Select } from "../../components.jsx";
 import { usePerm } from "../../perm.jsx";
+import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
+import { useEditMode } from "../../useEditLock.js";
 
 const procApi = processes;
 
@@ -53,7 +55,6 @@ function FlowChart({ steps, pname, mname }) {
 /* ---- Form quy trình ---- */
 function ProcessForm({ lookups, editId, copyId, onBack, onSaved }) {
   const { can } = usePerm();
-  const [editing, setEditing] = useState(!editId);
   const [recCode, setRecCode] = useState(""); // mã bản ghi đang mở (cho câu hỏi xóa)
   const [f, setF] = useState({ name: "", product_id: "", status: "Hoạt động", note: "", linked_bom_id: "" });
   const [steps, setSteps] = useState([]);
@@ -84,14 +85,16 @@ function ProcessForm({ lookups, editId, copyId, onBack, onSaved }) {
   });
 
   const loadData = useCallback(() => {
-    if (!editId) return;
-    procApi.get(editId).then((d) => {
+    if (!editId) return Promise.resolve();
+    return procApi.get(editId).then((d) => {
       setRecCode(d.process_code || ""); setF({ name: d.name, product_id: d.product_id || "", status: d.status, note: d.note || "", linked_bom_id: d.linked_bom_id || "" });
       setSteps((d.steps || []).map(mapStep));
       setSeq((d.steps?.length || 0) + 1);
-    }).catch((e) => toast.error("Lỗi tải quy trình: " + e.message));
+    }).catch((e) => { toast.error("Lỗi tải quy trình: " + e.message); return false; });
   }, [editId]);
   useEffect(() => { loadData(); }, [loadData]);
+  const mode = useEditMode(editId && `/processes/${editId}`, loadData); // tạo mới = sửa ngay; mở sẵn = xem, bấm Sửa mới giữ khóa
+  const { editing } = mode;
 
   // Sao chép từ quy trình nguồn → bản mới
   useEffect(() => {
@@ -152,7 +155,7 @@ function ProcessForm({ lookups, editId, copyId, onBack, onSaved }) {
           yield_percent: s.yield_percent, scrap_percent: s.scrap_percent,
         })),
       };
-      if (editId) { await procApi.update(editId, payload); toast.success("Đã cập nhật thành công"); loadData(); setEditing(false); }
+      if (editId) { await procApi.update(editId, payload); toast.success("Đã cập nhật thành công"); mode.stop(); }
       else { const created = await procApi.create(payload); toast.success("Đã lưu thành công"); onSaved(created?.id); } // tạo mới → ở lại màn chi tiết của bản ghi vừa tạo
     } catch (e) { toast.error("Lỗi lưu: " + e.message); }
   };
@@ -162,12 +165,14 @@ function ProcessForm({ lookups, editId, copyId, onBack, onSaved }) {
     <div className="space-y-5">
       <PageHeader title={!editId ? (copyId ? "Tạo quy trình (sao chép)" : "Tạo quy trình công nghệ") : editing ? "Sửa quy trình" : "Chi tiết quy trình công nghệ"} onBack={onBack}
         actions={editId && !editing ? (<>
-          {can("process", "edit") && <button onClick={() => setEditing(true)} className="btn-ghost"><Pencil size={16} /> Sửa</button>}
+          {can("process", "edit") && <EditButton mode={mode} />}
           {can("process", "delete") && <button onClick={del} className="btn-ghost" style={{ color: "#e11d48" }}><Trash2 size={16} /> Xóa</button>}
         </>) : (<>
-          {editId && <button onClick={() => { setEditing(false); loadData(); }} className="btn-ghost">Hủy</button>}
-          <button onClick={() => guard(save)} disabled={saving} className="btn-primary"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu quy trình"}</button>
+          {editId && <button onClick={mode.stop} disabled={saving} className="btn-ghost">Hủy</button>}
+          <button onClick={() => guard(save)} disabled={saving || !mode.canSave} className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu quy trình"}</button>
         </>)} />
+
+      <EditLockBar lock={mode.lock} onResume={mode.resume} />
 
       <fieldset disabled={!editing} className="space-y-5">
         <Section title="Thông tin chung">

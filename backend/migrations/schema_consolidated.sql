@@ -3491,28 +3491,32 @@ ALTER TABLE public.production_task_transfers ADD COLUMN IF NOT EXISTS to_machine
 ALTER TABLE public.production_task_transfers ALTER COLUMN to_worker_id DROP NOT NULL;
 ALTER TABLE public.production_task_transfers ALTER COLUMN to_worker DROP NOT NULL;
 -- ---------------------------------------------------------------------
--- 43) KHÓA SỬA LỆNH SẢN XUẤT (2026-12-29, docs/specs/khoa-sua-lenh-san-xuat.md)
---   Mỗi lệnh chỉ một người ở chế độ Sửa. Dòng khóa hết hạn được ghi đè khi người khác vào sửa.
---   Gỡ (chạy tay): DROP TABLE IF EXISTS public.production_edit_locks, public.production_edit_unlock_log;
-CREATE TABLE IF NOT EXISTS public.production_edit_locks (
-  production_order_id uuid PRIMARY KEY REFERENCES public.production_orders(id) ON DELETE CASCADE,
-  token               uuid NOT NULL,
-  user_id             uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  user_name           text NOT NULL,
-  idle_minutes        integer NOT NULL,
-  started_at          timestamptz NOT NULL DEFAULT now(),
-  seen_at             timestamptz NOT NULL DEFAULT now(),
-  active_at           timestamptz NOT NULL DEFAULT now()
+-- 43) KHÓA SỬA DÙNG CHUNG (2026-12-29, docs/specs/khoa-sua-dung-chung.md)
+--   Mỗi bản ghi chỉ một người ở chế độ Sửa. entity = loại bản ghi (vd 'sales-orders'), record_id = khóa bản ghi dạng chữ.
+--   Dòng khóa hết hạn được ghi đè khi người khác vào sửa.
+--   Gỡ (chạy tay): DROP TABLE IF EXISTS public.edit_locks, public.edit_unlock_log;
+CREATE TABLE IF NOT EXISTS public.edit_locks (
+  entity        text NOT NULL,
+  record_id     text NOT NULL,
+  token         uuid NOT NULL,
+  user_id       uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  user_name     text NOT NULL,
+  idle_minutes  integer NOT NULL,
+  started_at    timestamptz NOT NULL DEFAULT now(),
+  seen_at       timestamptz NOT NULL DEFAULT now(),
+  active_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (entity, record_id)
 );
-CREATE TABLE IF NOT EXISTS public.production_edit_unlock_log (
-  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  production_order_id uuid NOT NULL REFERENCES public.production_orders(id) ON DELETE CASCADE,
-  locked_user_id      uuid,
-  locked_user_name    text NOT NULL,
-  locked_since        timestamptz NOT NULL,
-  unlocked_by         uuid REFERENCES public.users(id) ON DELETE SET NULL,
-  unlocked_by_name    text NOT NULL,
-  created_at          timestamptz NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS public.edit_unlock_log (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  entity            text NOT NULL,
+  record_id         text NOT NULL,
+  locked_user_id    uuid,
+  locked_user_name  text NOT NULL,
+  locked_since      timestamptz NOT NULL,
+  unlocked_by       uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  unlocked_by_name  text NOT NULL,
+  created_at        timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS production_edit_unlock_log_order_idx ON public.production_edit_unlock_log(production_order_id);
+CREATE INDEX IF NOT EXISTS edit_unlock_log_record_idx ON public.edit_unlock_log(entity, record_id);
 -- ---------------------------------------------------------------------

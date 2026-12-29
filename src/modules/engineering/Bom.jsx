@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import { RotateCcw, Plus, Trash2, Pencil, ArrowLeft, Save, FlaskConical, Copy, GitBranch } from "lucide-react";
 import { resource } from "../../mesApi.js";
 import { usePerm } from "../../perm.jsx";
+import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
+import { useEditMode } from "../../useEditLock.js";
 import {  inputCls, fmt, statusClass , toast } from "../../ui.js";
 import { PageHeader, Section, ListHeader, DataTable, UnitSelect, useSaving, Select } from "../../components.jsx";
 
@@ -35,7 +37,6 @@ function BomForm({ lookups, editId, copyId, onBack, onSaved }) {
   });
   const [lines, setLines] = useState([{ _k: 1, material_id: "", quantity: "", unit: "", ratio_percent: "", note: "" }]);
   const [seq, setSeq] = useState(2);
-  const [editing, setEditing] = useState(!editId); // tạo mới = sửa ngay; mở sẵn = xem
   const [procList, setProcList] = useState([]);
   const isLinked = !!f.process_id; // đã gắn Quy trình → dòng NVL lấy từ quy trình (khóa)
   const [recCode, setRecCode] = useState(""); // mã bản ghi đang mở (cho câu hỏi xóa)
@@ -43,17 +44,19 @@ function BomForm({ lookups, editId, copyId, onBack, onSaved }) {
   useEffect(() => { procApi.list({}).then(setProcList).catch((e) => toast.error("Không tải được danh sách quy trình — bấm Làm mới: " + e.message)); }, []);
 
   const loadData = useCallback(() => {
-    if (!editId) return;
-    bomApi.get(editId).then((d) => {
+    if (!editId) return Promise.resolve();
+    return bomApi.get(editId).then((d) => {
       setRecCode(d.bom_code || ""); setF({ product_id: d.product_id, name: d.name, bom_type: d.bom_type,
         output_quantity: d.output_quantity, output_unit: d.output_unit || unitOf(d.product_id), status: d.status, note: d.note || "", process_id: d.process_id || "" });
       setLines((d.lines || []).map((l, i) => ({
         _k: i + 1, material_id: l.material_id, quantity: l.quantity, unit: l.unit || unitOf(l.material_id),
         ratio_percent: l.ratio_percent ?? "", note: l.note || "" })));
       setSeq((d.lines?.length || 0) + 1);
-    }).catch((e) => toast.error("Lỗi tải định mức: " + e.message));
+    }).catch((e) => { toast.error("Lỗi tải định mức: " + e.message); return false; });
   }, [editId]);
   useEffect(() => { loadData(); }, [loadData]);
+  const mode = useEditMode(editId && `/boms/${editId}`, loadData); // tạo mới = sửa ngay; mở sẵn = xem, bấm Sửa mới giữ khóa
+  const { editing } = mode;
 
   // Sao chép từ định mức nguồn → bản mới
   useEffect(() => {
@@ -88,7 +91,7 @@ function BomForm({ lookups, editId, copyId, onBack, onSaved }) {
       if (editId) {
         await bomApi.update(editId, payload);
         toast.success("Đã lưu thành công");
-        setEditing(false); loadData(); // ở lại màn chi tiết
+        mode.stop(); // ở lại màn chi tiết
       } else {
         const created = await bomApi.create(payload);
         toast.success("Đã lưu thành công"); onSaved(created?.id); // tạo mới → ở lại màn chi tiết của bản ghi vừa tạo
@@ -105,12 +108,14 @@ function BomForm({ lookups, editId, copyId, onBack, onSaved }) {
     <div className="space-y-5">
       <PageHeader title={!editId ? (copyId ? "Tạo định mức (sao chép)" : "Tạo định mức / công thức") : editing ? "Sửa định mức / công thức" : "Chi tiết định mức / công thức"} onBack={onBack}
         actions={editId && !editing ? (<>
-          {can("bom", "edit") && <button onClick={() => setEditing(true)} className="btn-ghost"><Pencil size={16} /> Sửa</button>}
+          {can("bom", "edit") && <EditButton mode={mode} />}
           {can("bom", "delete") && <button onClick={del} className="btn-ghost" style={{ color: "#e11d48" }}><Trash2 size={16} /> Xóa</button>}
         </>) : (<>
-          {editId && <button onClick={() => { setEditing(false); loadData(); }} className="btn-ghost">Hủy</button>}
-          <button onClick={() => guard(save)} disabled={saving} className="btn-primary"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu định mức"}</button>
+          {editId && <button onClick={mode.stop} disabled={saving} className="btn-ghost">Hủy</button>}
+          <button onClick={() => guard(save)} disabled={saving || !mode.canSave} className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu định mức"}</button>
         </>)} />
+
+      <EditLockBar lock={mode.lock} onResume={mode.resume} />
 
       {isLinked && (
         <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm text-blue-800 flex items-center gap-2">

@@ -7,7 +7,9 @@ import {
   Upload, Download, RotateCcw, ArrowLeft, Save, CheckCircle2, Activity, Cog,
   Factory, Settings, ClipboardList, Database, FlaskConical, ChevronDown, Users, Wrench, MapPin, Pencil, Clock, CalendarDays, QrCode, ScanLine, Shield, ShieldCheck, UserCog, LogOut, GitBranch, Hammer, Copy, Scissors, Wind, Image as ImageIcon, FileText, Eye, Check, Layers, Menu, PanelLeftClose, PanelLeftOpen, Recycle, Wallet, Scale, Table2 /* [HR-G5] */,
 } from "lucide-react";
-import { getLookups, getDashboard, auth, setToken, getToken, productRelated, nextCode, productFiles } from "./src/mesApi.js";
+import { getLookups, getDashboard, auth, setToken, getToken, productRelated, nextCode, productFiles, editLockHeader } from "./src/mesApi.js";
+import EditLockBar, { EditButton } from "./src/EditLockBar.jsx";
+import { useEditMode } from "./src/useEditLock.js";
 import { setAppSettings } from "./src/appSettings.js";
 import SettingsScreen from "./src/modules/masterData/SettingsScreen.jsx";
 import { HrScreen } from "./src/modules/hr/HrPage.jsx"; // chuẩn hóa: form chấm công mở trang riêng
@@ -74,7 +76,7 @@ async function http(path, opts) {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}), ...editLockHeader(),
     },
     ...opts,
   });
@@ -737,7 +739,8 @@ function ProductDetail({ id, onBack, onDeleted, onOpenOrder, onOpenProductionOrd
   const [tab, setTab] = useState("info");
   const [p, setP] = useState(null);
   const [related, setRelated] = useState({ salesOrders: [], productionOrders: [] });
-  const [editing, setEditing] = useState(false);
+  const mode = useEditMode(id && `/products/${id}`, () => load()); // mở ra = xem, bấm Sửa mới giữ khóa
+  const editing = !!id && mode.editing;
   const [form, setForm] = useState(null);
   const [warehouseLimits, setWarehouseLimits] = useState([]);
   const [attributes, setAttributes] = useState([]);
@@ -762,7 +765,7 @@ function ProductDetail({ id, onBack, onDeleted, onOpenOrder, onOpenProductionOrd
       const attrs = (d.attributes || []).map((a, i) => ({ _key: i + 1, name: a.name, value: a.value }));
       setAttributes(attrs.length ? attrs : [{ _key: 1, name: "", value: "" }]);
       setKeySeq((attrs.length || 1) + 1);
-    }).catch((e) => { setLoadErr(e.message || "Lỗi máy chủ"); toast.error("Lỗi tải chi tiết: " + e.message); });
+    }).catch((e) => { setLoadErr(e.message || "Lỗi máy chủ"); toast.error("Lỗi tải chi tiết: " + e.message); return false; });
   };
   const [loadErr, setLoadErr] = useState("");
   useEffect(() => { load(); }, [id]); // eslint-disable-line
@@ -812,10 +815,9 @@ function ProductDetail({ id, onBack, onDeleted, onOpenOrder, onOpenProductionOrd
     if (!form.product_name) return toast.error("Vui lòng nhập Tên sản phẩm");
     const cleanAttrs = attributes.filter((a) => a.name && a.value).map(({ name, value }) => ({ name, value }));
     const cleanLimits = warehouseLimits.map(({ warehouse_id, min_quantity, max_quantity }) => ({ warehouse_id, min_quantity, max_quantity }));
-    try { await api.update(id, { ...form, attributes: cleanAttrs, warehouse_limits: cleanLimits }); toast.success("Lưu sản phẩm thành công"); await load(); setEditing(false); }
+    try { await api.update(id, { ...form, attributes: cleanAttrs, warehouse_limits: cleanLimits }); toast.success("Lưu sản phẩm thành công"); await mode.stop(); }
     catch (e) { toast.error("Lỗi lưu sản phẩm: " + e.message); }
   };
-  const cancel = () => { load(); setEditing(false); };
 
   const tabs = [
     { key: "info", label: "Thông tin sản phẩm" },
@@ -833,12 +835,14 @@ function ProductDetail({ id, onBack, onDeleted, onOpenOrder, onOpenProductionOrd
       <PageHeader title={<span className="inline-flex items-center gap-2">{preview && <img src={preview.data} alt="" className="w-8 h-8 rounded-md object-cover border border-slate-200" />}{p.product_name}</span>} onBack={onBack}
         badge={<StatusBadge status={p.status} />} subtitle={p.product_code}
         actions={editing ? (<>
-          <button onClick={cancel} className="btn-ghost">Hủy</button>
-          <button onClick={() => guard(save)} disabled={saving} className="btn-primary"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu"}</button>
+          <button onClick={mode.stop} disabled={saving} className="btn-ghost">Hủy</button>
+          <button onClick={() => guard(save)} disabled={saving || !mode.canSave} className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu"}</button>
         </>) : (<>
-          {can("products", "edit") && <button onClick={() => { setTab("info"); setEditing(true); }} className="btn-ghost"><Pencil size={16} /> Sửa</button>}
+          {can("products", "edit") && <EditButton mode={{ ...mode, start: () => { setTab("info"); mode.start(); } }} />}
           {can("products", "delete") && <button onClick={del} className="btn-ghost" style={{ color: "#e11d48" }}><Trash2 size={16} /> Xóa</button>}
         </>)} />
+
+      <EditLockBar lock={mode.lock} onResume={mode.resume} />
 
       <div className="flex gap-1 border-b border-slate-200">
         {tabs.map((t) => (

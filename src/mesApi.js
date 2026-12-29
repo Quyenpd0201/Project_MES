@@ -8,13 +8,14 @@ export function setToken(t) {
 }
 export function getToken() { return authToken; }
 
-// Khóa sửa lệnh sản xuất đang giữ ở cửa sổ này (docs/specs/khoa-sua-lenh-san-xuat.md) — gửi kèm mọi yêu cầu
-let editLock = null;
+// Mã các khóa sửa đang giữ ở cửa sổ này (docs/specs/khoa-sua-dung-chung.md) — gửi kèm mọi yêu cầu
+const editTokens = new Set();
+export const editLockHeader = () => (editTokens.size ? { "X-Edit-Lock": [...editTokens].join(",") } : {});
 
 async function http(path, opts = {}) {
   const res = await fetch(`${API_BASE}/api${path}`, {
     ...opts,
-    headers: { "Content-Type": "application/json", ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}), ...(editLock ? { "X-Edit-Lock": editLock } : {}), ...(opts.headers || {}) },
+    headers: { "Content-Type": "application/json", ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}), ...editLockHeader(), ...(opts.headers || {}) },
   });
   if (!res.ok) {
     let msg = `HTTP ${res.status}`; let data = null;
@@ -107,16 +108,17 @@ export const auth = {
   logout: () => http(`/auth/logout`, { method: "POST" }),
 };
 
-export const orderLock = {
-  status: (id) => http(`/production-orders/${id}/edit-lock`).then((r) => r.lock),
-  acquire: async (id, stamp) => { const r = await http(`/production-orders/${id}/edit-lock`, body("POST", { stamp })); editLock = r.token; return r; },
-  ping: (id, active) => http(`/production-orders/${id}/edit-lock`, body("PUT", { active })),
+// Khóa sửa của một bản ghi; base = đường gốc trên máy chủ, vd "/sales-orders/<id>"
+export const editLock = {
+  status: (base) => http(`${base}/edit-lock`).then((r) => r.lock),
+  acquire: async (base, stamp) => { const r = await http(`${base}/edit-lock`, body("POST", { stamp })); editTokens.add(r.token); return r; },
+  ping: (base, active) => http(`${base}/edit-lock`, body("PUT", { active })),
   // keepalive: vẫn gửi được khi đang đóng trang
-  release: (id, token) => {
-    if (editLock === token) editLock = null;
-    return http(`/production-orders/${id}/edit-lock`, { method: "DELETE", keepalive: true, headers: { "X-Edit-Lock": token } }).catch(() => {});
+  release: (base, token) => {
+    editTokens.delete(token);
+    return http(`${base}/edit-lock`, { method: "DELETE", keepalive: true, headers: { "X-Edit-Lock": token } }).catch(() => {});
   },
-  forceRelease: (id) => http(`/production-orders/${id}/edit-lock/force-release`, body("POST", {})),
+  forceRelease: (base) => http(`${base}/edit-lock/force-release`, body("POST", {})),
 };
 
 export const production = {

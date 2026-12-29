@@ -5,6 +5,8 @@ import { RotateCcw, Plus, Trash2, Pencil, ArrowLeft, Save, FileText, Printer, Co
 import { resource, salesOrders as salesOrdersApi, planning } from "../../mesApi.js";
 import { DEFAULT_STAGES, stageFactory } from "../../productionDefaults.js";
 import { usePerm } from "../../perm.jsx";
+import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
+import { useEditMode } from "../../useEditLock.js";
 import {  inputCls, fmt, fmtDate, fmtDateTime, statusClass, dueTone , toast, todayYmd, fmtDec } from "../../ui.js";
 import { PageHeader, ListHeader, Section, usePager, DataTable, UnitSelect, DateInput, Logo, SearchSelect, useSaving, LoadError, DialogBehavior, confirmClose, LsxProgressChip, Select } from '../../components.jsx';
 import { PRODUCT_SPECS, SPEC_NAMES, splitNU, specShort } from "../../specs.js";
@@ -304,7 +306,7 @@ function OrderForm({ lookups, editId, copyId, onBack, onSaved, onPrint, onCreate
   const moneyPerm = fpermSecret("orders", "amounts"); // 'edit' | 'view' | 'hidden'
   const showMoney = moneyPerm !== "hidden";
   const today = todayYmd(); // giờ VN
-  const [editing, setEditing] = useState(!editId); // tạo mới = sửa ngay; mở sẵn = xem
+  const [savedStatus, setSavedStatus] = useState(null); // trạng thái lúc tải: chỉ gửi khi người dùng thật sự đổi
   const [allocating, setAllocating] = useState(false);
   const [f, setF] = useState({ customer_id: "", order_date: today, due_date: "", status: "Mới", note: "", priority: "Trung bình", mix_ratio: [], has_vat: true });
   const [items, setItems] = useState([{ _k: 1, product_id: "", quantity: "", unit: "", specs: {}, core_weight: "", total_weight: "", note: "", planned_start_date: "", planned_end_date: "", material_type: null, unit_price: "" }]);
@@ -314,14 +316,16 @@ function OrderForm({ lookups, editId, copyId, onBack, onSaved, onPrint, onCreate
   const vatRate = f.has_vat ? 1 + vatPct / 100 : 1; // Có VAT: cộng vatPct% · Không VAT: giữ nguyên thành tiền
 
   const loadData = useCallback(() => {
-    if (!editId) return;
-    ordersApi.get(editId).then((d) => {
-      setRecCode(d.order_code || ""); setF({ customer_id: d.customer_id, order_date: d.order_date?.slice(0, 10) || today, due_date: d.due_date?.slice(0, 10) || "", status: d.status, note: d.note || "", priority: d.priority || "Trung bình", mix_ratio: d.mix_ratio || [], has_vat: d.has_vat !== false });
+    if (!editId) return Promise.resolve();
+    return ordersApi.get(editId).then((d) => {
+      setSavedStatus(d.status); setRecCode(d.order_code || ""); setF({ customer_id: d.customer_id, order_date: d.order_date?.slice(0, 10) || today, due_date: d.due_date?.slice(0, 10) || "", status: d.status, note: d.note || "", priority: d.priority || "Trung bình", mix_ratio: d.mix_ratio || [], has_vat: d.has_vat !== false });
       setItems((d.items || []).map((it, i) => ({ _k: i + 1, id: it.id, product_id: it.product_id, quantity: it.quantity, unit: it.unit || "", specs: it.specs || {}, core_weight: it.core_weight ?? "", total_weight: it.total_weight ?? "", note: it.note || "", planned_start_date: it.planned_start_date?.slice(0, 10) || "", planned_end_date: it.planned_end_date?.slice(0, 10) || "", actual_start_date: it.actual_start_date || null, actual_end_date: it.actual_end_date || null, materials: it.materials || [], production_orders: it.production_orders || [], material_type: it.material_type || null, mix_ratio: it.mix_ratio || [], unit_price: it.unit_price ?? "" })));
       setSeq((d.items?.length || 0) + 1);
-    }).catch((e) => toast.error("Lỗi tải đơn: " + e.message));
+    }).catch((e) => { toast.error("Lỗi tải đơn: " + e.message); return false; });
   }, [editId]); // eslint-disable-line
   useEffect(() => { loadData(); }, [loadData]);
+  const mode = useEditMode(editId && `/sales-orders/${editId}`, loadData); // tạo mới = sửa ngay; mở sẵn = xem, bấm Sửa mới giữ khóa
+  const { editing } = mode;
 
   // Sao chép từ đơn nguồn → đơn mới (không gắn editId nên Lưu sẽ tạo mới)
   useEffect(() => {
@@ -360,9 +364,10 @@ function OrderForm({ lookups, editId, copyId, onBack, onSaved, onPrint, onCreate
     if (!valid.length) return toast.error("Cần ít nhất 1 dòng hàng");
     try {
       if (editId) {
-        await ordersApi.update(editId, { ...f, items: valid });
+        const { status, ...rest } = f; // không đổi trạng thái thì không gửi: sản xuất / giao hàng có thể vừa tự cập nhật
+        await ordersApi.update(editId, { ...rest, ...(status !== savedStatus ? { status } : {}), items: valid });
         toast.success("Đã lưu thành công");
-        setEditing(false); loadData(); // ở lại màn chi tiết, không thoát ra list
+        mode.stop(); // ở lại màn chi tiết, không thoát ra list
       } else {
         const created = await ordersApi.create({ ...f, items: valid });
         toast.success("Đã lưu thành công"); onSaved(created?.id); // tạo mới → ở lại màn chi tiết của bản ghi vừa tạo
@@ -384,12 +389,14 @@ function OrderForm({ lookups, editId, copyId, onBack, onSaved, onPrint, onCreate
           {["Mới", "Đang sản xuất"].includes(f.status) && can("planning", "edit") && (
             <button onClick={() => setAllocating(true)} className="btn-primary"><CalendarClock size={16} /> Phân công nhanh</button>
           )}
-          {can("orders", "edit") && <button onClick={() => setEditing(true)} className="btn-ghost"><Pencil size={16} /> Sửa</button>}
+          {can("orders", "edit") && <EditButton mode={mode} />}
           {can("orders", "delete") && ["Mới", "Đã hủy"].includes(f.status) && <button onClick={del} className="btn-ghost" style={{ color: "#e11d48" }}><Trash2 size={16} /> Xóa</button>}
         </>) : (<>
-          {editId && <button onClick={() => { setEditing(false); loadData(); }} className="btn-ghost">Hủy</button>}
-          <button onClick={() => guard(save)} disabled={saving} className="btn-primary"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu đơn hàng"}</button>
+          {editId && <button onClick={mode.stop} disabled={saving} className="btn-ghost">Hủy</button>}
+          <button onClick={() => guard(save)} disabled={saving || !mode.canSave} className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu đơn hàng"}</button>
         </>)} />
+
+      <EditLockBar lock={mode.lock} onResume={mode.resume} />
 
       <fieldset disabled={!editing} className="space-y-5">
       <Section title="Thông tin đơn hàng">
