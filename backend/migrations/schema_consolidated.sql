@@ -3520,3 +3520,8 @@ CREATE TABLE IF NOT EXISTS public.edit_unlock_log (
 );
 CREATE INDEX IF NOT EXISTS edit_unlock_log_record_idx ON public.edit_unlock_log(entity, record_id);
 -- ---------------------------------------------------------------------
+-- 44) AI ĐỔI Ô GẦN NHẤT ở lịch làm việc và cài đặt chung (2026-12-29, docs/specs/khoa-sua-dung-chung.md, nhóm 3)
+--   Gỡ (chạy tay): ALTER TABLE public.work_schedules DROP COLUMN IF EXISTS updated_by; ALTER TABLE public.app_settings DROP COLUMN IF EXISTS updated_by;
+ALTER TABLE public.work_schedules ADD COLUMN IF NOT EXISTS updated_by uuid REFERENCES public.users(id) ON DELETE SET NULL;
+ALTER TABLE public.app_settings ADD COLUMN IF NOT EXISTS updated_by uuid REFERENCES public.users(id) ON DELETE SET NULL;
+-- ---------------------------------------------------------------------

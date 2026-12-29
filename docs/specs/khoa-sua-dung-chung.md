@@ -27,11 +27,16 @@ Quy tắc gốc ở `khoa-sua-lenh-san-xuat.md`; file này mở rộng cho các 
 - Web: `useEditMode` + `EditLockBar` + `EditButton` cho màn chi tiết; `LockedEdit` cho hộp thoại nhỏ; `withEditLock` khi cần lưu phần con của bản ghi vừa tạo.
 - Ba loại lưu có liên đới cũng được kiểm: sửa đơn làm đổi thông số lệnh đang có người sửa; quy trình ↔ định mức gắn với nhau.
 - Đơn hàng và phiếu giao: web chỉ gửi trạng thái khi người dùng thật sự đổi, vì sản xuất / thanh toán có thể vừa tự cập nhật.
-- Nhóm 3: web gửi kèm giá trị đang thấy lúc tải (`seen`); máy chủ so với giá trị hiện tại dưới khóa rồi mới ghi, trả `conflicts`.
+- Nhóm 3: web gửi kèm giá trị đang thấy lúc tải (`seen`); máy chủ (`core/lib/cellConflict.js`) xếp hàng từng lượt lưu, so với giá trị hiện tại rồi mới ghi, trả `conflicts`; web hiện ở `ConflictNotice`. Người đổi gần nhất: cột `updated_by` của `work_schedules`, `app_settings` (migration mục 44), nhật ký chấm công với phân ca.
+
+## Tiến độ (2026-12-29)
+- [x] Nhóm 1 · [x] Nhóm 2 · [x] Nhóm 3 — bài kiểm: `editLock.test.js`, `cellConflict.test.js`
+- [ ] Thử trên điện thoại thật; hộp ghi chú dòng phiếu giao
 
 ## Giới hạn đã biết
 - Trừ lệnh sản xuất, việc kiểm khóa chạy ngay trước khi ghi chứ không cùng một giao dịch, nên còn khe hở cỡ vài mili giây.
 - Nhập Excel (import) danh mục không kiểm khóa.
+- Ô ca / cài đặt đổi trước khi có migration mục 44 không biết ai đổi: báo "người khác".
 
 ## Triển khai và quay lại
 Máy chủ, web, app phải lên cùng lúc: web bản cũ sẽ không lưu được các màn trên. Người đang mở web cần tải lại trang.

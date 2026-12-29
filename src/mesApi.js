@@ -255,7 +255,7 @@ export const recycling = {
 // Cài đặt hệ thống (chỉ Admin): danh sách kèm nhãn/kiểu/giới hạn + lưu cả lô
 export const appSettingsApi = {
   list: () => http(`/app-settings`).then((r) => r.data),
-  save: (values) => http(`/app-settings`, body("PUT", { values })),
+  save: (values, seen) => http(`/app-settings`, body("PUT", { values, seen })),
 };
 
 // [HR-G1] Chấm công & Nghỉ phép — cấu hình (backend/src/modules/hr/hrConfig.route.js) — 2026-10-22, CHƯA PHÁT HÀNH

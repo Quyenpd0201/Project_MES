@@ -6,6 +6,7 @@ import { ListHeader, LoadError, SearchSelect, useSaving } from "../../components
 import { hrWorkday, hrConfig } from "../../mesApi.js";
 import { inputCls, toast } from "../../ui.js";
 import { usePerm } from "../../perm.jsx";
+import ConflictNotice, { shiftConflictText, toastSaved } from "../../ConflictNotice.jsx";
 
 const ymd = (d) => d.toLocaleDateString("en-CA");
 const mondayOf = (d) => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
@@ -21,6 +22,7 @@ export default function ShiftPlanner() {
   const [shifts, setShifts] = useState([]);
   const [saved, setSaved] = useState({}); // "emp|date" → shift_id
   const [draft, setDraft] = useState({});
+  const [conflicts, setConflicts] = useState([]); // ô chưa lưu vì người khác vừa đổi
   const [err, setErr] = useState("");
   const [saving, guard] = useSaving();
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
@@ -62,8 +64,9 @@ export default function ShiftPlanner() {
 
   const save = () => guard(async () => {
     try {
-      await hrWorkday.saveAssignments(changes.map((k) => { const [employee_id, work_date] = k.split("|"); return { employee_id, work_date, shift_id: draft[k] || null }; }));
-      toast.success(`Đã lưu ${changes.length} ô phân ca — ngày công đang được tính lại`);
+      const r = await hrWorkday.saveAssignments(changes.map((k) => { const [employee_id, work_date] = k.split("|"); return { employee_id, work_date, shift_id: draft[k] || null, seen: saved[k] || null }; }));
+      setConflicts(r.conflicts);
+      toastSaved(changes.length, r.conflicts, `Đã lưu ${changes.length} ô phân ca — ngày công đang được tính lại`);
       load();
     } catch (e) { toast.error(e.message); }
   });
@@ -75,6 +78,7 @@ export default function ShiftPlanner() {
       <ListHeader title="Phân ca" subtitle="Ô trống = tự nhận theo giờ chấm (mặc định ca ngày) · gán ca đêm khi có đơn gấp"
         actions={canEdit && <button type="button" className="btn-primary disabled:opacity-60" disabled={saving || !changes.length} onClick={save}>
           <Save size={16} /> {saving ? "Đang lưu…" : changes.length ? `Lưu (${changes.length} thay đổi)` : "Lưu"}</button>} />
+      <ConflictNotice lines={conflicts.map(shiftConflictText("Tự nhận"))} onClose={() => setConflicts([])} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex items-center gap-1">
           <button type="button" className="btn-ghost" aria-label="Tuần trước" title="Tuần trước" onClick={() => setWeek(addDays(week, -7))}><ChevronLeft size={16} /></button>

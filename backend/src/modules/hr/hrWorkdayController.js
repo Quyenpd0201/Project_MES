@@ -6,6 +6,7 @@ const { hrScope, isEmployeeInScope, canManageAllUnits, subtreeSql, UUID_RE } = r
 const { logHr } = require('../../core/lib/hrAudit');
 const { enqueue, around, drainEmployees, addDays, vnDate, datesBetween } = require('./hrRecalc');
 const { assertOpen, monthsBetween, PeriodClosedError } = require('../../core/lib/periodLock'); // [HR-G5] chặn ghi tháng đã chốt
+const { lockGrid, isStale } = require('../../core/lib/cellConflict');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_RANGE_DAYS = 62;
@@ -81,10 +82,24 @@ exports.listAssignments = async (req, res) => {
   } catch (err) { if (!sendErr(res, err)) throw err; }
 };
 
+// Mỗi ô kèm `seen` (ca đang thấy lúc tải): ô vừa bị người khác đổi thì giữ nguyên, trả ở `conflicts`; ô khác vẫn lưu
+// (docs/specs/khoa-sua-dung-chung.md, nhóm 3).
+async function assignmentConflict(client, it, cur) {
+  const { rows: [c] } = await client.query(`
+    SELECT e.name AS employee_name, (SELECT name FROM shifts WHERE id = $3) AS shift_name,
+           (SELECT COALESCE(u.full_name, u.username) FROM hr_audit_logs l JOIN users u ON u.id = l.actor_user_id
+             WHERE l.action = 'assign_shift' AND l.entity = 'employee' AND l.entity_id = $1::text AND l.after->>'work_date' = $2
+             ORDER BY l.created_at DESC LIMIT 1) AS by
+      FROM employees e WHERE e.id = $1::uuid`, [it.employee_id, it.work_date, cur?.shift_id || null]);
+  return { employee_id: it.employee_id, work_date: it.work_date, ...c };
+}
+
 exports.saveAssignments = async (req, res) => {
   const items = Array.isArray(req.body?.items) ? req.body.items : null;
   if (!items || !items.length || items.length > MAX_ITEMS) return res.status(400).json({ message: `Danh sách gán ca không hợp lệ (1–${MAX_ITEMS} dòng)` });
+  const conflicts = [];
   const out = await tx(res, async (client) => {
+    await lockGrid(client, 'shift_assignments');
     await assertOpen(client, items.map((it) => (DATE_RE.test(it?.work_date || '') ? it.work_date : null))); // [HR-G5]
     for (const it of items) {
       if (!isUuid(it.employee_id) || !DATE_RE.test(it.work_date || '')) fail(400, 'Dòng gán ca thiếu nhân viên hoặc ngày');
@@ -97,6 +112,7 @@ exports.saveAssignments = async (req, res) => {
       const { rows: [cur] } = await client.query(
         'SELECT id, shift_id FROM shift_assignments WHERE employee_id = $1 AND work_date = $2 FOR UPDATE', [it.employee_id, it.work_date]);
       if (await isLocked(client, it.employee_id, it.work_date)) fail(409, `Ngày ${it.work_date} đã chốt công, không đổi ca được`);
+      if (isStale(it.seen, cur?.shift_id, it.shift_id)) { conflicts.push(await assignmentConflict(client, it, cur)); continue; }
       if (it.shift_id == null || it.shift_id === '') {
         if (cur) await client.query('DELETE FROM shift_assignments WHERE id = $1', [cur.id]);
       } else {
@@ -120,7 +136,7 @@ exports.saveAssignments = async (req, res) => {
         before: cur ? { work_date: it.work_date, shift_id: cur.shift_id } : null, after: { work_date: it.work_date, shift_id: it.shift_id || null } });
       await enqueue(client, around(it.employee_id, it.work_date));
     }
-    return { saved: items.length };
+    return { saved: items.length - conflicts.length, conflicts };
   });
   if (!out) return;
   await drain(items.map((it) => ({ employeeId: it.employee_id })));

@@ -8,7 +8,7 @@ const DEFS = {
   urgent_days:         { group: 'Kế hoạch',   label: 'Đơn "gấp" khi còn ≤ N ngày tới hạn', type: 'int', min: 0, max: 365, def: 5 },
   priority_top:        { group: 'Kế hoạch',   label: 'Số lô ưu tiên hiển thị', type: 'int', min: 1, max: 100, def: 5 },
   scrap_alert_percent: { group: 'Sản xuất',   label: 'Tỷ lệ phế cảnh báo đỏ (%)', type: 'number', min: 0, max: 100, def: 5 },
-  edit_lock_idle_min:  { group: 'Sản xuất',   label: 'Đang sửa lệnh mà không thao tác thì tự nhả quyền sửa sau (phút)', type: 'int', min: 1, max: 240, def: 10 },
+  edit_lock_idle_min:  { group: 'Sản xuất',   label: 'Đang sửa mà không thao tác thì tự nhả quyền sửa sau (phút)', type: 'int', min: 1, max: 240, def: 10 },
   schedule_lock_days:  { group: 'Sản xuất',   label: 'Lịch làm việc khóa sửa sau (ngày)', type: 'int', min: 0, max: 365, def: 3 },
   nvl_shortfall_percent: { group: 'Sản xuất', label: 'Lệnh được coi là đủ sản lượng khi thiếu tối đa (%)', type: 'number', min: 0, max: 50, def: 2,
                          hint: 'Lệnh xuất NVL ngay: đạt ≥ (100 − N)% SL lệnh và đã trả hết NVL còn lại thì tự Hoàn thành' },
