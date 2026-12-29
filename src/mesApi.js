@@ -118,6 +118,8 @@ export const production = {
   },
   taskByCode: (code) => http(`/production/task-by-code/${encodeURIComponent(code)}`),
   updateTask: (taskId, data) => http(`/production/tasks/${taskId}`, body("PUT", data)),
+  reassignOptions: (taskId) => http(`/production/tasks/${taskId}/reassign`),
+  reassign: (taskId, employeeId) => http(`/production/tasks/${taskId}/reassign`, body("POST", { employee_id: employeeId })),
   // Thiết kế cuộn BTP: tồn cuộn khả dụng, hoàn thành nhiều dòng, admin hủy hoàn thành
   rollAvailability: (id) => http(`/production-orders/${id}/roll-availability`).then((r) => r.data),
   completeTasks: (id, tasks) => http(`/production-orders/${id}/complete-tasks`, body("POST", { tasks })),

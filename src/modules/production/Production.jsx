@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, ArrowLeft, Save, CalendarClock, Factory, List, GanttChartSquare, Pencil, Printer, GitBranch, Copy, ChevronDown, ChevronRight } from "lucide-react";
 import { production } from "../../mesApi.js";
-import { DEFAULT_STAGES, stageFactory, machinesForStage } from "../../productionDefaults.js";
+import { workersForStage, DEFAULT_STAGES, stageFactory, machinesForStage } from "../../productionDefaults.js";
 import { usePerm } from "../../perm.jsx";
 import { inputCls, fmt, fmtDate, statusClass, toast } from "../../ui.js";
 import { PageHeader, Section, ListHeader, DataTable, UnitSelect, SearchSelect, DialogBehavior, confirmClose, useRemembered, DateInput, Select } from "../../components.jsx";
@@ -1133,7 +1133,8 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
                             <td className="py-1.5 pr-2">
                               <Select disabled={dis} className={cellCls} value={t.assigned_worker_id || ""} onChange={(e) => setTaskWorker(t._k, e.target.value)}>
                                 <option value="">-- Công nhân --</option>
-                                {[[factory, emps.filter((e) => e.factory === factory)], ["Khác", emps.filter((e) => e.factory !== factory)]]
+                                {/* Người của tổ công đoạn khác không hiện (máy chủ cũng chặn); người đang được giao thì luôn hiện */}
+                                {[[factory, workersForStage(emps, stg, t.assigned_worker_id).filter((e) => e.factory === factory)], ["Khác", workersForStage(emps, stg, t.assigned_worker_id).filter((e) => e.factory !== factory)]]
                                   .filter(([, list]) => list.length).map(([label, list]) => (
                                     <optgroup key={label} label={label}>
                                       {list.map((e) => <option key={e.id} value={e.id}>{e.employee_code ? `${e.employee_code} · ` : ""}{e.name}</option>)}

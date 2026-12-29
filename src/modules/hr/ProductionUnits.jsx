@@ -5,6 +5,7 @@ import { HrPage } from "./HrPage.jsx";
 import { hrConfig } from "../../mesApi.js";
 import { inputCls, toast } from "../../ui.js";
 import { usePerm } from "../../perm.jsx";
+import { DEFAULT_STAGES } from "../../productionDefaults.js";
 
 /* App "Đơn vị sản xuất" (11/2026): mỗi tổ = 1 tablet = 1 tổ trưởng.
    Một trang cho 1 tổ gồm: (1) thông tin tổ, (2) tổ trưởng, (3) nhân viên của tổ, (4) thời gian làm việc.
@@ -27,7 +28,7 @@ function Field({ label, required, hint, className = "", children }) {
 export function UnitPage({ unit, units, employees, shifts, users = [], canEdit, onClose, onSaved }) {
   const isNew = !unit.id;
   const initial = useMemo(() => ({
-    code: unit.code || "", name: unit.name || "", parent_id: unit.parent_id || "", status: unit.status || "Hoạt động",
+    code: unit.code || "", name: unit.name || "", parent_id: unit.parent_id || "", status: unit.status || "Hoạt động", stage: unit.stage || "",
     leader: unit.managers?.[0]?.id || "",
     members: employees.filter((e) => unit.id && e.org_unit_id === unit.id).map((e) => e.id),
     default_shift_id: unit.default_shift_id || "", work_days: unit.work_days || [1, 2, 3, 4, 5, 6],
@@ -68,7 +69,7 @@ export function UnitPage({ unit, units, employees, shifts, users = [], canEdit, 
     try {
       let id = unit.id;
       if (isNew) id = (await hrConfig.createOrgUnit({ code: v.code, name: v.name, kind: "TO", parent_id: v.parent_id })).id;
-      await hrConfig.updateOrgUnit(id, { name: v.name, kind: "TO", parent_id: v.parent_id, status: v.status,
+      await hrConfig.updateOrgUnit(id, { name: v.name, kind: "TO", parent_id: v.parent_id, status: v.status, stage: v.stage || null,
         default_shift_id: v.default_shift_id || null, work_days: v.work_days });
       // Nhân viên trước, tổ trưởng sau (tổ trưởng phải là nhân viên của tổ)
       if (isNew || JSON.stringify([...v.members].sort()) !== JSON.stringify([...initial.members].sort())) await hrConfig.setMembers(id, v.members);
@@ -90,6 +91,10 @@ export function UnitPage({ unit, units, employees, shifts, users = [], canEdit, 
             <Field label="Mã tổ" required><input className={inputCls} value={v.code} disabled={!isNew || ro} placeholder="VD: CAT-T1" spellCheck={false} onChange={(e) => set("code")(e.target.value)} /></Field>
             <Field label="Tên tổ" required><input className={inputCls} value={v.name} disabled={ro} onChange={(e) => set("name")(e.target.value)} /></Field>
             <Field label="Thuộc xưởng" required><SearchSelect value={v.parent_id} onChange={set("parent_id")} options={parentOpts} disabled={ro} ariaLabel="Thuộc xưởng" /></Field>
+            <Field label="Công đoạn" hint="Tổ trưởng và người trong tổ chỉ thấy, chỉ ghi việc của công đoạn này.">
+              <SearchSelect value={v.stage} onChange={set("stage")} disabled={ro} ariaLabel="Công đoạn"
+                options={[{ value: "", label: "Không giới hạn" }, ...DEFAULT_STAGES.map((s) => ({ value: s, label: s }))]} />
+            </Field>
             <Field label="Trạng thái">
               <SearchSelect value={v.status} onChange={set("status")} disabled={isNew || ro} ariaLabel="Trạng thái"
                 options={[{ value: "Hoạt động", label: "Hoạt động" }, { value: "Không hoạt động", label: "Không hoạt động" }]} />
@@ -118,7 +123,7 @@ export function UnitPage({ unit, units, employees, shifts, users = [], canEdit, 
                   value: e.id,
                   label: `${e.name} (${e.employee_code})${e.org_unit_id && e.org_unit_id !== unit.id ? ` — đang ở ${unitName[e.org_unit_id] || "tổ khác"}` : ""}`,
                 }))} />
-              <span className="block text-xs text-slate-500 mt-1">Chọn từ danh sách nhân viên. Người đang ở tổ khác sẽ được chuyển sang tổ này khi bấm Lưu.</span>
+              <span className="block text-xs text-slate-500 mt-1">Chọn từ danh sách nhân viên. Người đang ở tổ khác sẽ được chuyển sang tổ này khi bấm Lưu. Đổi sang công đoạn khác thì phải làm xong hoặc giao lại hết việc trước.</span>
             </div>
           )}
           {members.length === 0 ? (
@@ -198,6 +203,7 @@ export default function ProductionUnits() {
     { key: "code", label: "Mã", render: (r) => <span className="font-mono text-xs">{r.code}</span> },
     { key: "name", label: "Tổ", filter: "text", render: (r) => <button type="button" className="text-blue-700 hover:underline font-medium" onClick={() => setOpen(r)}>{r.name}</button> },
     { key: "parent", label: "Xưởng", filter: "select", filterValue: (r) => byId[r.parent_id]?.name || "—", render: (r) => byId[r.parent_id]?.name || "—" },
+    { key: "stage", label: "Công đoạn", filter: "select", filterValue: (r) => r.stage || "—", render: (r) => r.stage || <span className="text-slate-400">Không giới hạn</span> },
     { key: "leader", label: "Tổ trưởng", render: (r) => r.managers?.[0]?.name || <span className="text-amber-700">Chưa có</span> },
     { key: "employee_count", label: "Nhân viên", align: "right", render: (r) => <span className="tabular-nums">{r.employee_count}</span> },
     { key: "shift", label: "Ca làm việc", render: (r) => r.shift_name ? `${r.shift_name} (${r.shift_start}–${r.shift_end})` : <span className="text-slate-400">Chưa chọn</span> },

@@ -1,5 +1,7 @@
 // backend/controllers/planningController.js
 const db = require('../../core/db');
+const { gateErrorResponse } = require('./materialGate');
+const { assertWorkersMatchStage } = require('./stageScope');
 const { allocRollCode } = require('../../core/lib/rolls');
 const { stockAvailability } = require('../../core/lib/availability');
 const { finalStageSql } = require('../../core/lib/finalStage');
@@ -169,6 +171,8 @@ exports.generate = async (req, res) => {
       if (bad.length) return bail(`Máy ${bad.map((m) => `${m.machine_code} ${m.name}`).join(', ')} đang "Bảo trì" — không xếp lịch được.`);
     }
 
+    await assertWorkersMatchStage(client, stages.map((s) => ({ stage: s.stage, worker: s.assigned_worker }))); // không giao sai công đoạn
+
     // Máy/trạng thái cấp lệnh: nếu phân bổ theo công đoạn thì lấy máy của công đoạn đầu để hiển thị
     const headMachine = machine_id || (stages[0] && stages[0].machine_id) || null;
     const status = (headMachine || stages.length) ? 'Đã lên kế hoạch' : 'Chờ duyệt';
@@ -230,7 +234,7 @@ exports.generate = async (req, res) => {
     await client.query('COMMIT');
     res.status(201).json({ created });
   } catch (err) {
-    await client.query('ROLLBACK'); console.error(err);
+    await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return; console.error(err);
     res.status(500).json({ message: 'Lỗi khi sinh lệnh sản xuất từ kế hoạch' });
   } finally { client.release(); }
 };

@@ -3451,3 +3451,35 @@ BEGIN
   END IF;
 END $$;
 -- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- 41) PHÂN QUYỀN THEO CÔNG ĐOẠN + GIAO LẠI VIỆC (2026-12-29, docs/specs/phan-quyen-cong-doan.md)
+--   org_units.stage: công đoạn của tổ (Thổi / Cắt / NULL = không giới hạn). Chỉ gợi ý giá trị MỘT LẦN lúc thêm cột
+--   (theo tên tổ có đúng 1 trong 2 chữ), các lần migrate sau không đụng tới lựa chọn của admin.
+--   Gỡ (chạy tay): DROP TABLE IF EXISTS public.production_task_transfers; ALTER TABLE public.org_units DROP COLUMN IF EXISTS stage;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'org_units' AND column_name = 'stage') THEN
+    ALTER TABLE public.org_units ADD COLUMN stage varchar(50);
+    UPDATE public.org_units SET stage = CASE WHEN name ILIKE '%thổi%' THEN 'Thổi' ELSE 'Cắt' END
+     WHERE kind = 'TO' AND (name ILIKE '%thổi%') <> (name ILIKE '%cắt%');
+  END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS public.production_task_transfers (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  production_order_id uuid NOT NULL REFERENCES public.production_orders(id),
+  stage               varchar(50) NOT NULL,
+  from_task_code      varchar(100) NOT NULL,
+  to_task_code        varchar(100) NOT NULL,
+  from_worker_id      uuid,
+  from_worker         text,
+  to_worker_id        uuid NOT NULL REFERENCES public.employees(id),
+  to_worker           text NOT NULL,
+  kept_qty            numeric NOT NULL DEFAULT 0,
+  moved_qty           numeric NOT NULL,
+  created_by          uuid REFERENCES public.users(id),
+  created_by_name     text,
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS production_task_transfers_order_idx ON public.production_task_transfers(production_order_id);
+-- ---------------------------------------------------------------------

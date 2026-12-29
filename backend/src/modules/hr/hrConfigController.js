@@ -6,6 +6,7 @@ const db = require('../../core/db');
 const { hashPassword } = require('../auth/authController');
 const { hrScope, isEmployeeInScope, UUID_RE } = require('../../core/lib/hrScope');
 const { logHr } = require('../../core/lib/hrAudit');
+const { STAGES, openWorkError, unitFactory } = require('../production/stageScope'); // công đoạn của tổ, chặn chuyển khi còn việc
 const { isTime } = require('../../core/lib/validate');
 const { canManageAllUnits } = require('../../core/lib/hrScope');
 const { hasAppPerm } = require('../../core/requireAuth');
@@ -83,7 +84,7 @@ exports.listOrgUnits = async (req, res) => {
     return res.json(rows);
   }
   const { rows } = await db.query(`
-    SELECT u.id, u.code, u.name, u.kind, u.parent_id, u.status, u.default_shift_id, u.work_days,
+    SELECT u.id, u.code, u.name, u.kind, u.parent_id, u.status, u.default_shift_id, u.work_days, u.stage,
            s.name AS shift_name, to_char(s.start_time, 'HH24:MI') AS shift_start, to_char(s.end_time, 'HH24:MI') AS shift_end,
            (SELECT count(*)::int FROM employees e WHERE e.org_unit_id = u.id AND e.is_deleted = FALSE) AS employee_count,
            COALESCE((SELECT json_agg(json_build_object('id', us.id, 'name', COALESCE(us.full_name, us.username)) ORDER BY us.username)
@@ -148,9 +149,16 @@ exports.updateOrgUnit = async (req, res) => {
       status: b.status !== undefined ? str(b.status) : cur.status,
       default_shift_id: b.default_shift_id !== undefined ? (b.default_shift_id || null) : cur.default_shift_id,
       work_days: b.work_days !== undefined ? b.work_days : cur.work_days,
+      stage: b.stage !== undefined ? (str(b.stage) || null) : cur.stage,
     };
     if (!next.name) bad('Vui lòng nhập tên đơn vị.');
     if (!UNIT_KINDS.includes(next.kind)) bad('Loại đơn vị phải là Xưởng, Phòng hoặc Tổ.');
+    if (next.stage && !STAGES.includes(next.stage)) bad(`Công đoạn phải là ${STAGES.join(' hoặc ')}, hoặc để trống.`);
+    if (next.stage !== cur.stage) {
+      const { rows } = await client.query('SELECT id FROM employees WHERE org_unit_id = $1 AND is_deleted = FALSE', [id]);
+      const e = await openWorkError(client, rows.map((r) => r.id), next.stage);
+      if (e) bad(e);
+    }
     await checkParent(client, id, next.parent_id, next.kind);
     // Thời gian làm việc của tổ (app Đơn vị sản xuất)
     if (next.default_shift_id && b.default_shift_id !== undefined) {
@@ -162,14 +170,23 @@ exports.updateOrgUnit = async (req, res) => {
     if (!Array.isArray(next.work_days) || next.work_days.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) bad('Ngày làm việc không hợp lệ.');
     next.work_days = [...new Set(next.work_days)].sort((a, b) => a - b);
     const { rows: [u] } = await client.query(
-      `UPDATE org_units SET name = $1, kind = $2, parent_id = $3, status = $4, default_shift_id = $5, work_days = $6, updated_at = now()
+      `UPDATE org_units SET name = $1, kind = $2, parent_id = $3, status = $4, default_shift_id = $5, work_days = $6, stage = $8, updated_at = now()
         WHERE id = $7 RETURNING *`,
-      [next.name, next.kind, next.parent_id, next.status, next.default_shift_id, next.work_days, id]);
+      [next.name, next.kind, next.parent_id, next.status, next.default_shift_id, next.work_days, id, next.stage]);
     await logHr(client, req, { action: 'update', entity: 'org_unit', entityId: id, before: cur, after: u });
     return u;
   });
   send(res, 200, out);
 };
+
+/** Đưa nhân viên vào tổ: còn việc ở công đoạn khác → báo lỗi; nhà máy đổi theo tổ mới. */
+async function placeInUnit(client, unitId, employeeIds) {
+  const { rows: [u] } = await client.query('SELECT stage FROM org_units WHERE id = $1', [unitId]);
+  const e = await openWorkError(client, employeeIds, u?.stage);
+  if (e) bad(e);
+  await client.query('UPDATE employees SET org_unit_id = $1, factory = COALESCE($3, factory), updated_at = now() WHERE id = ANY($2::uuid[])',
+    [unitId, employeeIds, await unitFactory(client, unitId)]);
+}
 
 exports.setOrgUnitManagers = async (req, res) => {
   if (!canManageTree(req)) return forbidTree(res);
@@ -199,7 +216,7 @@ exports.setOrgUnitManagers = async (req, res) => {
               `DELETE FROM org_unit_managers m USING org_units u
                 WHERE m.org_unit_id = u.id AND u.kind = 'TO' AND m.org_unit_id = $1 AND m.user_id = $2`, [emp.org_unit_id, userIds[0]]);
           }
-          await client.query('UPDATE employees SET org_unit_id = $1, updated_at = now() WHERE id = $2', [id, emp.id]);
+          await placeInUnit(client, id, [emp.id]);
         }
       }
     }
@@ -235,6 +252,8 @@ exports.setOrgUnitMembers = async (req, res) => {
     const leaving = emps.filter((e) => e.org_unit_id === id && !ids.includes(e.id));
     const joining = emps.filter((e) => ids.includes(e.id) && e.org_unit_id !== id);
     if (leaving.length) {
+      const e = await openWorkError(client, leaving.map((x) => x.id), null);
+      if (e) bad(e);
       await client.query('UPDATE employees SET org_unit_id = NULL, updated_at = now() WHERE id = ANY($1)', [leaving.map((e) => e.id)]);
       const users = leaving.map((e) => e.user_id).filter(Boolean);
       if (users.length) await client.query('DELETE FROM org_unit_managers WHERE org_unit_id = $1 AND user_id = ANY($2)', [id, users]);
@@ -247,7 +266,7 @@ exports.setOrgUnitMembers = async (req, res) => {
       }
     }
     if (joining.length) {
-      await client.query('UPDATE employees SET org_unit_id = $1, updated_at = now() WHERE id = ANY($2)', [id, joining.map((e) => e.id)]);
+      await placeInUnit(client, id, joining.map((e) => e.id));
     }
     await logHr(client, req, { action: 'set_members', entity: 'org_unit', entityId: id, before: { employee_ids: before }, after: { employee_ids: ids } });
     return { org_unit_id: id, employee_ids: ids };
@@ -546,7 +565,7 @@ exports.moveEmployeeUnit = async (req, res) => {
     if (!u) bad('Tổ/đơn vị không tồn tại hoặc nằm ngoài phạm vi bạn quản lý.');
     if (u.status !== 'Hoạt động') bad('Tổ/đơn vị đang ngừng hoạt động.');
     const { rows: [cur] } = await client.query('SELECT org_unit_id, user_id FROM employees WHERE id = $1 FOR UPDATE', [id]);
-    await client.query('UPDATE employees SET org_unit_id = $1, updated_at = now() WHERE id = $2', [unitId, id]);
+    await placeInUnit(client, unitId, [id]);
     // Đang là tổ trưởng tổ cũ mà chuyển sang tổ khác → bỏ chức tổ trưởng tổ cũ (tổ trưởng phải thuộc tổ)
     if (cur.user_id && cur.org_unit_id && cur.org_unit_id !== unitId) {
       await client.query(
