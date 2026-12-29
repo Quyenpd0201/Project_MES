@@ -14,6 +14,15 @@
    - Đã làm đủ → không giao lại, bấm kết thúc việc.
 6. Lưu vết: `production_task_transfers` (giao lại việc), `hr_audit_logs` (đổi tổ, đổi công đoạn của tổ).
 
+7. Màn xem lệnh trên web — Lệnh theo trạng thái, Kế hoạch sản xuất, Báo cáo KPI, Hiệu suất nhân viên (duyệt 2026-12-29), lọc ở máy chủ:
+   - Chỉ hiện lệnh có việc của đội, và lệnh chưa chia công đoạn nào. Máy, ngày, ca, tiến độ, sản lượng, phế: chỉ phần của đội.
+     Trạng thái lệnh vẫn là trạng thái chung của cả lệnh.
+   - Kéo lịch: tổ trưởng chỉ dời ngày việc của đội mình; lệnh không có việc của đội → 403.
+   - Đơn hàng cần SX: đội Cắt không thấy hàng chỉ là Bán thành phẩm (cuộn).
+   - Hiệu suất nhân viên: người của đội và ai từng làm công đoạn đó (chỉ phần làm ở công đoạn đó). Công nhân tự xem mình: đủ mọi công đoạn.
+   - Tồn kho trong Báo cáo KPI: của cả nhà máy, không lọc.
+   Định nghĩa dùng chung: `backend/src/modules/production/stageView.js`.
+
 ## API
 - `GET  /api/production/tasks/:taskId/reassign` → `{ task, done, remaining, employees }`
 - `POST /api/production/tasks/:taskId/reassign` `{ employee_id }`

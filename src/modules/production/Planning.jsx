@@ -354,6 +354,7 @@ const GROUP_SCOPES = [
 function GroupingTab({ lookups, onOpenOrder }) {
   const [groups, setGroups] = useState([]);
   const [totalOrders, setTotalOrders] = useState(0);
+  const [stages, setStages] = useState(null); // công đoạn của người xem (null = xem hết)
   const [scheduling, setScheduling] = useState(null);
   const [scope, setScope] = useState("todo");
   const { slice, pager } = usePager(groups);
@@ -362,7 +363,7 @@ function GroupingTab({ lookups, onOpenOrder }) {
     try {
       const sc = GROUP_SCOPES.find((s) => s.key === scope);
       const r = await planning.groups(sc.statuses);
-      setGroups(r.groups); setTotalOrders(r.total_orders);
+      setGroups(r.groups); setTotalOrders(r.total_orders); setStages(r.stages);
     } catch (e) { toast.error("Lỗi tải kế hoạch: " + e.message); }
   }, [scope]);
   useEffect(() => { load(); }, [load]);
@@ -372,7 +373,7 @@ function GroupingTab({ lookups, onOpenOrder }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <p className="text-sm text-slate-500">Gom nhóm lệnh cùng <b>màu + kích thước</b> để chạy hàng loạt, giảm phế phẩm chuyển đổi máy.</p>
+        <p className="text-sm text-slate-500">Gom nhóm lệnh cùng <b>màu + kích thước</b> để chạy hàng loạt, giảm phế phẩm chuyển đổi máy.{stages && <> Máy, ngày và tiến độ chỉ tính công đoạn <b>{stages.join(", ")}</b>.</>}</p>
         <button onClick={load} className="btn-ghost"><RotateCcw size={16} /> Làm mới</button>
       </div>
       <div className="flex rounded-lg border border-slate-200 overflow-hidden text-sm w-fit">

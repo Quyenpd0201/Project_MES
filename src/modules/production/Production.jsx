@@ -402,7 +402,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
         if (rows && rows.length) {
           const hasCut = rows.some((t) => t.stage === "Cắt");
           setTasks(withAutoOutputs(rows.map((t, i) => ({
-            _k: i + 1, id: t.id, task_code: t.task_code, roll_code: t.roll_code || "", stage: t.stage, quantity: t.quantity, actual_qty: t.actual_qty ?? "", scrap_qty: t.scrap_qty ?? "",
+            _k: i + 1, id: t.id, other_stage: t.other_stage, task_code: t.task_code, roll_code: t.roll_code || "", stage: t.stage, quantity: t.quantity, actual_qty: t.actual_qty ?? "", scrap_qty: t.scrap_qty ?? "",
             machine_id: t.machine_id || "", shift: t.shift || "",
             planned_date: t.planned_date?.slice(0, 10) || "", planned_end_date: t.planned_end_date?.slice(0, 10) || "",
             assigned_team: t.assigned_team || "", assigned_worker: t.assigned_worker || "", assigned_worker_id: t.assigned_worker_id || "", status: t.status,
@@ -1047,7 +1047,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
                 {(() => {
                   const order = ["Thổi", "Cắt"];
                   // P-08: đang sửa → luôn hiện dòng cha của công đoạn mặc định (kể cả 0 dòng) để còn nút "Thêm lần …"
-                  const present = [...new Set([...(editing && !fdis("tasks") ? DEFAULT_STAGES : []), ...tasks.map((t) => t.stage)])].sort(
+                  const present = [...new Set([...(editing && !fdis("tasks") ? DEFAULT_STAGES : []), ...tasks.map((t) => t.stage)])].filter((g) => !tasks.some((t) => t.stage === g && t.other_stage)).sort(
                     (a, b) => (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b))
                   );
                   return present.map((stg) => {
@@ -1233,7 +1233,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
         <Section title="Mã truy xuất các lô"
           action={tasks.some((t) => t.task_code) && <button onClick={() => window.print()} className="btn-ghost"><Printer size={16} /> In danh sách</button>}>
           <div className="po-qr-area flex flex-wrap gap-3">
-            {tasks.filter((t) => t.task_code).map((t) => (
+            {tasks.filter((t) => t.task_code && !t.other_stage).map((t) => (
               <div key={t._k} className="label-card flex flex-col gap-2 border border-slate-300 rounded-lg p-3 bg-white" style={{ width: 220 }}>
                 <div className="text-[12px] leading-snug text-slate-700 min-w-0">
                   <div className="font-semibold text-slate-800">{t.task_code}</div>
@@ -1318,7 +1318,7 @@ export function ScheduleModal({ lookups, order, onClose, onSaved }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {tasks.length === 0 && <tr><td colSpan="6" className="p-4 text-center text-slate-500">Lệnh chưa được chia công đoạn. Vui lòng vào Chi tiết lệnh để Phân công.</td></tr>}
-                  {tasks.map(t => {
+                  {tasks.filter((t) => !t.other_stage).map(t => {
                     const dis = t.status === "Hoàn thành" || t.status === "Đã hủy" || t.status === "Đang sản xuất";
                     return (
                       <tr key={t.id}>

@@ -13,6 +13,7 @@ const { orderSources, remaining, netByProduct, postReturn, materialNeeds, syncPe
 const { issueSlipFIFO, SlipIssueError } = require('../../core/lib/slipIssue');
 const { isNewFlow, RUN_TASK_STATUSES, hasIssuedMaterials, assertCanRun, assertCanRecordOutput, gateErrorResponse, isQtyReached, canComplete, materialsProgress } = require('./materialGate');
 const { NEEDS_WORKER_SQL, stageScope, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage } = require('./stageScope');
+const { orderVisibleSql, applyStageView } = require('./stageView');
 
 // Công đoạn cuối của 1 lệnh: 'Cắt' nếu có task Cắt, ngược lại 'Thổi'
 // Thành phẩm (bao bì) luôn tính theo Cắt, kể cả khi chưa có dòng Cắt — khớp finalStageOf() (cần alias p = products).
@@ -448,10 +449,12 @@ exports.list = async (req, res) => {
     // Áp dụng Data Scope
     const scopeCond = getDataScope(req, 'production', 'view', { factoryCol: 'po.assigned_team' });
     where.push(`(${scopeCond})`);
+    const { stages } = await stageScope(req); // đội nào thấy lệnh + số liệu của đội đó
+    if (stages) { where.push(orderVisibleSql(`$${i++}`)); params.push(stages); }
 
     const sql = `${SELECT_JOIN} WHERE ${where.join(' AND ')} ORDER BY CASE WHEN po.priority = 'Cao' THEN 1 WHEN po.priority = 'Trung bình' THEN 2 ELSE 3 END, po.created_at DESC${pageSql}`;
     const { rows } = await db.query(sql, params);
-    res.json({ data: rows });
+    res.json({ data: await applyStageView(rows, stages) });
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy danh sách lệnh sản xuất' }); }
 };
 
@@ -742,14 +745,19 @@ exports.reschedule = async (req, res) => {
     const hdr = (await client.query(`SELECT planned_date, status FROM production_orders WHERE id=$1 AND is_deleted=FALSE`, [id])).rows[0];
     if (!hdr) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Không tìm thấy lệnh' }); }
     if (CLOSED_PO.includes(hdr.status)) { await client.query('ROLLBACK'); return res.status(400).json({ message: `Lệnh đang "${hdr.status}" — không dời lịch được.` }); }
-    const tasks = (await client.query(`SELECT id, planned_date, planned_end_date FROM production_tasks WHERE production_order_id=$1`, [id])).rows;
+    const all = (await client.query(`SELECT id, stage, planned_date, planned_end_date FROM production_tasks WHERE production_order_id=$1`, [id])).rows;
+    // Tổ trưởng chỉ dời việc của đội mình; ngày của lệnh chỉ đổi khi đội khác chưa xếp ngày
+    const { stages } = await stageScope(req);
+    const tasks = stages ? all.filter((t) => stages.includes(t.stage)) : all;
+    if (all.length && !tasks.length) await assertStage(req, all[0].stage);
+    const keepHdr = all.some((t) => t.planned_date && !tasks.includes(t));
     let oldStart = null;
     tasks.forEach((t) => { if (t.planned_date && (!oldStart || t.planned_date < oldStart)) oldStart = t.planned_date; });
     if (!oldStart) oldStart = hdr.planned_date;
 
     if (!date) {
-      await client.query(`UPDATE production_orders SET planned_date = NULL WHERE id=$1`, [id]);
-      await client.query(`UPDATE production_tasks SET planned_date = NULL, planned_end_date = NULL WHERE production_order_id=$1`, [id]);
+      if (!keepHdr) await client.query(`UPDATE production_orders SET planned_date = NULL WHERE id=$1`, [id]);
+      await client.query(`UPDATE production_tasks SET planned_date = NULL, planned_end_date = NULL WHERE production_order_id=$1 AND id = ANY($2::uuid[])`, [id, tasks.map((t) => t.id)]);
     } else {
       const dayMs = 86400000;
       const toDate = (s) => new Date(String(s).slice(0, 10) + 'T00:00:00');
@@ -757,8 +765,8 @@ exports.reschedule = async (req, res) => {
       const delta = oldStart ? Math.round((toDate(date) - toDate(oldStart)) / dayMs) : 0;
       const shift = (val) => (val ? ymd(new Date(toDate(val).getTime() + delta * dayMs)) : null);
       await client.query(
-        `UPDATE production_orders SET planned_date=$1, status = CASE WHEN status='Chờ duyệt' THEN 'Đã lên kế hoạch' ELSE status END WHERE id=$2`,
-        [date, id]);
+        `UPDATE production_orders SET planned_date = CASE WHEN $3::boolean THEN planned_date ELSE $1::date END, status = CASE WHEN status='Chờ duyệt' THEN 'Đã lên kế hoạch' ELSE status END WHERE id=$2`,
+        [date, id, keepHdr]);
       for (const t of tasks) {
         const np = t.planned_date ? shift(t.planned_date) : date;
         const ne = t.planned_end_date ? shift(t.planned_end_date) : null;
@@ -767,7 +775,7 @@ exports.reschedule = async (req, res) => {
     }
     await client.query('COMMIT');
     res.json({ message: 'Đã xếp lịch' });
-  } catch (err) { await client.query('ROLLBACK'); console.error(err); res.status(500).json({ message: 'Lỗi khi xếp lịch' }); }
+  } catch (err) { await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return; console.error(err); res.status(500).json({ message: 'Lỗi khi xếp lịch' }); }
   finally { client.release(); }
 };
 
@@ -847,7 +855,8 @@ exports.getTasks = async (req, res) => {
       SELECT t.*, m.name AS machine_name, m.factory AS machine_factory
       FROM production_tasks t LEFT JOIN machines m ON m.id = t.machine_id
       WHERE t.production_order_id = $1 ORDER BY t.seq`, [req.params.id]);
-    res.json({ data: rows });
+    const { stages } = await stageScope(req); // other_stage: việc của đội khác — màn hình ẩn, vẫn gửi để lưu phân công không mất dòng
+    res.json({ data: rows.map((r) => ({ ...r, other_stage: !!stages && !stages.includes(r.stage) })) });
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy phân công' }); }
 };
 

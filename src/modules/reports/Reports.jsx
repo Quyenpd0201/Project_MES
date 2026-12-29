@@ -66,7 +66,7 @@ function KpiReport() {
     setLoading(true);
     reports.kpi().then(res => {
       setData(res.kpi);
-      setCharts(res.charts);
+      setCharts({ ...res.charts, stages: res.stages });
     }).catch((e) => setLoadErr(e.message || "Lỗi máy chủ")).finally(() => setLoading(false));
   }, [tryN]);
 
@@ -106,6 +106,7 @@ function KpiReport() {
 
   return (
     <div className="space-y-6">
+      {charts.stages && <p className="text-sm text-slate-500">Số liệu của công đoạn <b>{charts.stages.join(", ")}</b>; riêng tồn kho là của cả nhà máy.</p>}
       {/* 4 thẻ KPI gốc */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <KpiCard title="Tổng Lệnh Sản Xuất" value={data.total_production_orders} color="blue" />
