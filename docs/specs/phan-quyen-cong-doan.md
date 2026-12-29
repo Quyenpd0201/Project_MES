@@ -12,7 +12,9 @@
    - Người cũ giữ phần đã làm. SL ghi trên dòng việc → dòng đó Hoàn thành + nhập kho; cuộn đã ghi trên mobile giữ nguyên.
    - Người mới nhận phần còn lại (SL kế hoạch − đã làm). Chưa làm gì → chỉ đổi người.
    - Đã làm đủ → không giao lại, bấm kết thúc việc.
-6. Lưu vết: `production_task_transfers` (giao lại việc), `hr_audit_logs` (đổi tổ, đổi công đoạn của tổ).
+   - **Đổi máy khi đang làm** (chủ dự án duyệt 2026-12-29) theo đúng cách trên: máy cũ giữ phần đã làm, máy mới nhận phần còn lại,
+     người làm không đổi. Chỉ tổ trưởng / người có quyền sửa sản xuất. API: `POST /api/production/tasks/:taskId/change-machine`.
+6. Lưu vết: `production_task_transfers` (giao lại việc, đổi máy), `hr_audit_logs` (đổi tổ, đổi công đoạn của tổ).
 
 7. Màn xem lệnh trên web — Lệnh theo trạng thái, Kế hoạch sản xuất, Báo cáo KPI, Hiệu suất nhân viên (duyệt 2026-12-29), lọc ở máy chủ:
    - Chỉ hiện lệnh có việc của đội, và lệnh chưa chia công đoạn nào. Máy, ngày, ca, tiến độ, sản lượng, phế: chỉ phần của đội.

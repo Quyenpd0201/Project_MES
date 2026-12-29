@@ -3,6 +3,7 @@ const router = express.Router();
 const { requirePerm } = require('../../core/requireAuth');
 const production = require('./productionController');
 const reassign = require('./taskReassignController');
+const { canSchedule } = require('./scheduleController');
 const { uuidParam } = require('../../core/lib/validate');
 
 // Mọi route :id / :taskId của router này: không phải UUID → 404 trước khi chạm CSDL (cùng câu notUuid trong controller)
@@ -27,6 +28,7 @@ router.put('/production/tasks/:taskId', requirePerm('production:edit'), producti
 router.post('/production/tasks/:taskId/reopen', production.reopenTask);
 router.get('/production/tasks/:taskId/reassign', reassign.canReassign, reassign.options); // giao lại việc cho người khác
 router.post('/production/tasks/:taskId/reassign', reassign.canReassign, reassign.reassign);
+router.post('/production/tasks/:taskId/change-machine', canSchedule, reassign.changeMachine); // đổi máy khi đang làm
 router.get('/production-orders/:id/tasks', production.getTasks);
 router.get('/production-orders/:id/roll-availability', production.rollAvailability);
 router.put('/production-orders/:id/tasks', requirePerm('production:edit'), production.saveTasks);

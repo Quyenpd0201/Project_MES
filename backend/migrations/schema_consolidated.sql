@@ -3483,3 +3483,11 @@ CREATE TABLE IF NOT EXISTS public.production_task_transfers (
 );
 CREATE INDEX IF NOT EXISTS production_task_transfers_order_idx ON public.production_task_transfers(production_order_id);
 -- ---------------------------------------------------------------------
+-- 42) ĐỔI MÁY KHI ĐANG LÀM (2026-12-29, docs/specs/phan-quyen-cong-doan.md)
+--   Lưu vết thêm máy cũ / máy mới. Đổi máy không đổi người nên người nhận có thể trống (việc cũ chưa gắn nhân viên).
+--   Gỡ (chạy tay): ALTER TABLE public.production_task_transfers DROP COLUMN IF EXISTS from_machine_id, DROP COLUMN IF EXISTS to_machine_id;
+ALTER TABLE public.production_task_transfers ADD COLUMN IF NOT EXISTS from_machine_id uuid REFERENCES public.machines(id);
+ALTER TABLE public.production_task_transfers ADD COLUMN IF NOT EXISTS to_machine_id uuid REFERENCES public.machines(id);
+ALTER TABLE public.production_task_transfers ALTER COLUMN to_worker_id DROP NOT NULL;
+ALTER TABLE public.production_task_transfers ALTER COLUMN to_worker DROP NOT NULL;
+-- ---------------------------------------------------------------------

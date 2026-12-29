@@ -6,6 +6,7 @@ const { isYmd } = require('../../core/lib/reportPeriod');
 const { gateErrorResponse } = require('./materialGate');
 const { STAGES, stageScope, assertStage, stageError } = require('./stageScope');
 const { machineOfStageSql } = require('./stageView');
+const { loadTask } = require('./taskTransfer');
 
 const MAX_DAYS = 62;
 const TODAY_SQL = `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
@@ -64,6 +65,17 @@ exports.list = async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy lịch sản xuất' }); }
 };
 
+/** Trùng máy + ngày với việc khác thì chỉ báo, không chặn. */
+async function clashWarning(conn, machine, taskId, start, end) {
+  if (!machine || !start) return null;
+  const codes = (await conn.query(
+    `SELECT DISTINCT o.order_code FROM production_tasks t JOIN production_orders o ON o.id = t.production_order_id
+      WHERE t.machine_id = $1 AND t.id <> $2 AND t.status NOT IN ('Hoàn thành', 'Đã hủy') AND o.is_deleted = FALSE AND o.status NOT IN ('Hoàn thành', 'Đã hủy')
+        AND t.planned_date <= $4::date AND ${END_SQL} >= $3::date ORDER BY 1`, [machine, taskId, start, end || start])).rows.map((r) => r.order_code);
+  return codes.length ? `Máy này cũng có việc của ${codes.slice(0, 5).join(', ')}${codes.length > 5 ? '…' : ''} trong những ngày đó.` : null;
+}
+exports.clashWarning = clashWarning;
+
 async function checkMachine(client, id, stage) {
   if (!UUID_RE.test(String(id))) throw stageError(400, 'Máy không hợp lệ.');
   const { rows: [m] } = await client.query(
@@ -74,20 +86,18 @@ async function checkMachine(client, id, stage) {
   if (m.status === 'Bảo trì') throw stageError(400, `${m.name} đang bảo trì — hãy chọn máy khác.`);
   return m.name;
 }
+exports.checkMachine = checkMachine;
 
 const machineLocked = (t) => t.status !== 'Chờ' && !!t.machine_id; // đang làm / tạm dừng: đã có máy thì không đổi
 
 // GET /api/planning/schedule/:taskId/machines — máy chọn được cho 1 việc (droplist ở màn chi tiết việc trên mobile)
 exports.machines = async (req, res) => {
   try {
-    const { rows: [t] } = await db.query(
-      `SELECT t.stage, t.status, t.machine_id FROM production_tasks t JOIN production_orders po ON po.id = t.production_order_id
-        WHERE t.id = $1 AND po.is_deleted = FALSE`, [req.params.taskId]);
-    if (!t) throw stageError(404, 'Không tìm thấy việc — có thể vừa được sửa, hãy tải lại.');
+    const { po, t, done, remaining } = await loadTask(db, req.params.taskId, false);
     await assertStage(req, t.stage);
     const { rows } = await db.query(
       `SELECT m.id, m.name, m.status FROM machines m WHERE m.is_deleted = FALSE AND ${machineOfStageSql('$1')} ORDER BY m.name`, [[t.stage]]);
-    res.json({ machine_id: t.machine_id, locked: machineLocked(t), running: t.status !== 'Chờ', machines: rows });
+    res.json({ machine_id: t.machine_id, running: t.status !== 'Chờ', done, remaining, unit: po.unit, machines: rows });
   } catch (err) { if (gateErrorResponse(res, err)) return; console.error(err); res.status(500).json({ message: 'Lỗi khi lấy danh sách máy' }); }
 };
 
@@ -121,13 +131,10 @@ exports.save = async (req, res) => {
     await client.query(
       `UPDATE production_orders SET planned_date = COALESCE((SELECT MIN(planned_date) FROM production_tasks WHERE production_order_id = $1), planned_date),
               status = CASE WHEN status = 'Chờ duyệt' AND $2::boolean THEN 'Đã lên kế hoạch' ELSE status END WHERE id = $1`, [po.id, !!start && !machineOnly]);
-    const clash = machine && start ? (await client.query(
-      `SELECT DISTINCT o.order_code FROM production_tasks t JOIN production_orders o ON o.id = t.production_order_id
-        WHERE t.machine_id = $1 AND t.id <> $2 AND t.status NOT IN ('Hoàn thành', 'Đã hủy') AND o.is_deleted = FALSE AND o.status NOT IN ('Hoàn thành', 'Đã hủy')
-          AND t.planned_date <= $4::date AND ${END_SQL} >= $3::date ORDER BY 1`, [machine, req.params.taskId, start, end || start])).rows.map((r) => r.order_code) : [];
+    const warning = await clashWarning(client, machine, req.params.taskId, start, end);
     await client.query('COMMIT');
     res.json({ message: machineOnly ? (machineName ? `Đã chọn ${machineName}` : 'Đã lưu') : start ? 'Đã xếp lịch' : 'Đã bỏ lịch',
-      warning: clash.length ? `Máy này cũng có việc của ${clash.slice(0, 5).join(', ')}${clash.length > 5 ? '…' : ''} trong những ngày đó.` : null });
+      warning });
   } catch (err) {
     await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return;
     console.error(err); res.status(500).json({ message: 'Lỗi khi xếp lịch' });

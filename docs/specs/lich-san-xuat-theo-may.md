@@ -13,9 +13,10 @@ Tab "Lịch sản xuất" trong màn Kế hoạch sản xuất. Ngang là ngày 
 
 API: `GET /api/planning/schedule?from&to` (tối đa 62 ngày) · `PUT /api/planning/schedule/:taskId` `{ machine_id, start, end }`.
 
-Chọn máy ngay ở màn chi tiết việc (mobile): `GET /api/planning/schedule/:taskId/machines` (máy của công đoạn, `locked`) và
+Chọn máy ngay ở màn chi tiết việc (mobile): `GET /api/planning/schedule/:taskId/machines` (máy của công đoạn, số đã làm / còn lại) và
 `PUT` không kèm `start`, `end` = chỉ đổi máy, giữ nguyên ngày và trạng thái lệnh.
-Không đổi cấu trúc CSDL. Gỡ: quay lại code cũ.
+Đổi máy khi đang làm: xem mục 5 của phan-quyen-cong-doan.md.
+Riêng phần đổi máy khi đang làm có thêm cột lưu vết (migration mục 42); phần còn lại không đổi cấu trúc CSDL. Gỡ: quay lại code cũ.
 
 ## Bản mobile (chủ dự án yêu cầu 2026-12-29)
 
