@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, ArrowLeft, Save, CalendarClock, Factory, List, GanttChartSquare, Pencil, Printer, GitBranch, Copy, ChevronDown, ChevronRight } from "lucide-react";
 import { production } from "../../mesApi.js";
-import { workersForStage, DEFAULT_STAGES, stageFactory, machinesForStage } from "../../productionDefaults.js";
+import { DEFAULT_STAGES, stageFactory, machinesForStage } from "../../productionDefaults.js";
 import { usePerm } from "../../perm.jsx";
 import { inputCls, fmt, fmtDate, statusClass, toast } from "../../ui.js";
 import { PageHeader, Section, ListHeader, DataTable, UnitSelect, SearchSelect, DialogBehavior, confirmClose, useRemembered, DateInput, Select } from "../../components.jsx";
@@ -10,6 +10,7 @@ import { PackageCheck, CheckCircle2, Lock, RotateCcw, AlertTriangle, Flag } from
 import Qr from "../../Qr.jsx";
 import { SpecFields } from "../../SpecFields.jsx";
 import ProductionGantt from "./ProductionGantt.jsx";
+import WorkerSelect, { withWorker } from "./WorkerSelect.jsx";
 
 // Trả NVL thừa về kho: liệt kê từng phần đã xuất (NVL · lô · vị trí), không trả vượt phần còn lại
 // progress: materials_progress của lệnh mới (spec 10.13: tổng trả mỗi NVL ≤ Còn lại); lệnh cũ = null.
@@ -189,11 +190,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
   const emps = lookups.employees || [];
   // Cột Đội đã ẩn → đội tự lấy theo nhà máy của công nhân vừa chọn (giữ dữ liệu cho báo cáo theo đội).
   // Bỏ chọn công nhân thì giữ nguyên đội cũ.
-  const setTaskWorker = (k, empId) => setTasks((a) => a.map((x) => {
-    if (x._k !== k) return x;
-    const emp = emps.find((e) => e.id === empId);
-    return { ...x, assigned_worker_id: empId, assigned_worker: emp?.name || "", assigned_team: emp?.factory || x.assigned_team };
-  }));
+  const setTaskWorker = (k, emp) => setTasks((a) => a.map((x) => (x._k === k ? withWorker(x, emp) : x)));
 
   // Sinh phân công mặc định Thổi + Cắt (silent = tự động, không báo). Không dùng Quy trình công nghệ
   // (chủ dự án chốt 2026-10-09). Chỉ là gợi ý — thừa công đoạn nào người dùng xóa, đổi máy/ca/đội rồi mới Lưu.
@@ -1052,7 +1049,6 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
                   );
                   return present.map((stg) => {
                     const rows = tasks.filter((t) => t.stage === stg);
-                    const factory = stageFactory(stg); // nhóm công nhân theo nhà máy của công đoạn
                     const stageMachines = machinesForStage(lookups.machines, stg);
                     const sumQty = rows.reduce((s, t) => s + (Number(t.quantity) || 0), 0);
                     const sumAct = rows.reduce((s, t) => s + (Number(t.actual_qty) || 0), 0);
@@ -1131,16 +1127,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
                             {/* Cột Đội đã ẨN (dữ liệu assigned_team vẫn giữ). Công nhân: người của nhà máy theo
                                 công đoạn xếp trên, người khác xếp dưới — không chặn ai. */}
                             <td className="py-1.5 pr-2">
-                              <Select disabled={dis} className={cellCls} value={t.assigned_worker_id || ""} onChange={(e) => setTaskWorker(t._k, e.target.value)}>
-                                <option value="">-- Công nhân --</option>
-                                {/* Người của tổ công đoạn khác không hiện (máy chủ cũng chặn); người đang được giao thì luôn hiện */}
-                                {[[factory, workersForStage(emps, stg, t.assigned_worker_id).filter((e) => e.factory === factory)], ["Khác", workersForStage(emps, stg, t.assigned_worker_id).filter((e) => e.factory !== factory)]]
-                                  .filter(([, list]) => list.length).map(([label, list]) => (
-                                    <optgroup key={label} label={label}>
-                                      {list.map((e) => <option key={e.id} value={e.id}>{e.employee_code ? `${e.employee_code} · ` : ""}{e.name}</option>)}
-                                    </optgroup>
-                                  ))}
-                              </Select>
+                              <WorkerSelect row={t} emps={emps} disabled={dis} className={cellCls} onPick={(emp) => setTaskWorker(t._k, emp)} />
                             </td>
                             <td className="py-1.5 pr-2"><input disabled={dis || !!gateMsg} type="number" min="0" className={cellCls + " no-spin"} value={t.actual_qty} onChange={(e) => upTask(t._k, "actual_qty", e.target.value)} placeholder="SL thực" aria-label={`SL thực ${stg}`} title={gateMsg || undefined} /></td>
                             <td className="py-1.5 pr-2">
@@ -1312,7 +1299,7 @@ export function ScheduleModal({ lookups, order, onClose, onSaved }) {
                     <th className="px-3 py-2 text-left">Máy</th>
                     <th className="px-3 py-2 text-left">Ngày</th>
                     <th className="px-3 py-2 text-left">Ca</th>
-                    <th className="px-3 py-2 text-left">Nhân công</th>
+                    <th className="px-3 py-2 text-left">Công nhân</th>
                     <th className="px-3 py-2 text-left">Trạng thái</th>
                   </tr>
                 </thead>
@@ -1338,7 +1325,7 @@ export function ScheduleModal({ lookups, order, onClose, onSaved }) {
                           <input disabled={dis} className={inputCls} placeholder="VD: Ca 1" value={t.shift || ""} onChange={e => setTask(t.id, "shift", e.target.value)} />
                         </td>
                         <td className="px-3 py-2">
-                          <input disabled={dis} className={inputCls} placeholder="Nhân công…" value={t.assigned_worker || ""} onChange={e => setTask(t.id, "assigned_worker", e.target.value)} />
+                          <WorkerSelect row={t} emps={lookups.employees} disabled={dis} className={inputCls} onPick={(emp) => setTasks((ts) => ts.map((x) => (x.id === t.id ? withWorker(x, emp) : x)))} />
                         </td>
                         <td className="px-3 py-2">
                           <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${statusClass(t.status)}`}>{t.status}</span>
