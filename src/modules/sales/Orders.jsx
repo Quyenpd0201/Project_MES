@@ -2,8 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useAppSettings } from "../../appSettings.js";
 import { Link } from "react-router-dom";
 import { RotateCcw, Plus, Trash2, Pencil, ArrowLeft, Save, FileText, Printer, Copy, Upload, CheckCircle, XCircle, AlertCircle, CalendarClock } from "lucide-react";
-import { resource, salesOrders as salesOrdersApi, planning } from "../../mesApi.js";
-import { DEFAULT_STAGES, stageFactory } from "../../productionDefaults.js";
+import { resource, salesOrders as salesOrdersApi, planning, production } from "../../mesApi.js";
+import { latestOrderId, prefillStages } from "./quickAllocate.js";
 import { usePerm } from "../../perm.jsx";
 import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
 import { useEditMode } from "../../useEditLock.js";
@@ -124,38 +124,10 @@ function QuickAllocateModal({ orderId, orderItems, lookups, onClose, onDone }) {
             setBatchItems(mine);
             setQty(Object.fromEntries(mine.map((i) => [i.item_id, String(Number(i.remaining ?? i.quantity) || 0)])));
 
-            // Nạp công đoạn: thử dùng phân bổ từ LSX gần nhất trước, fallback về quy trình template
-            const productId = mine[0]?.product_id;
-            if (productId) {
-              let stagesLoaded = false;
-              // Thử lấy tasks từ LSX cuối cùng của đơn hàng này
-              const allLsx = (orderItems || []).flatMap((it) => it.production_orders || []);
-              if (allLsx.length) {
-                try {
-                  // Lấy LSX mới nhất (phần tử cuối)
-                  const latestLsx = allLsx[allLsx.length - 1];
-                  const tasks = await production.getTasks(latestLsx.id);
-                  if (tasks && tasks.length && !cancel) {
-                    const rows = tasks.map((t, i) => ({
-                      _k: i,
-                      name: t.name || t.stage || '',
-                      stage: t.stage || 'Thổi',
-                      machine_id: t.machine_id || '',
-                      shift: t.shift || '',
-                      assigned_team: t.assigned_team || '',
-                      assigned_worker: t.assigned_worker || '',
-                    }));
-                    if (!cancel) { setStages(rows); stagesLoaded = true; }
-                  }
-                } catch { /* fallback về công đoạn theo loại SP */ }
-              }
-              // Chưa có từ LSX → công đoạn mặc định Thổi + Cắt (không dùng Quy trình công nghệ).
-              if (!stagesLoaded) {
-                const rows = DEFAULT_STAGES.map((stage, i) => (
-                  { _k: i, name: stage, stage, machine_id: '', shift: '', assigned_team: stageFactory(stage), assigned_worker: '' }));
-                if (!cancel) setStages(rows);
-              }
-            }
+            // Điền sẵn máy + người của lệnh gần nhất; không xem được lệnh đó thì để trống cho người dùng chọn
+            const lastId = latestOrderId(orderItems);
+            const tasks = lastId ? await production.getTasks(lastId).catch(() => []) : [];
+            if (!cancel) setStages(prefillStages(tasks, lookups));
           }
         }
       } catch (e) { toast.error('Lỗi tải dữ liệu: ' + e.message); }
