@@ -5,6 +5,7 @@ const { hideCustomerContact } = require('../../core/lib/visibility');
 const { makeCrud } = require('../../core/genericCrud');
 const production = require('../production/productionController');
 const { WAREHOUSE_DEPENDENTS, LOCATION_DEPENDENTS, EMPLOYEE_DEPENDENTS } = require('../../core/lib/deleteGuard');
+const locks = require('./masterLocks');
 const { duplicateNameMessage, isEmail, isTime, uuidParam } = require('../../core/lib/validate');
 // :id không phải UUID → 404 trước khi chạm CSDL
 router.param('id', uuidParam('Không tìm thấy bản ghi'));
@@ -54,8 +55,10 @@ function mountCrud(path, crud) {
   router.post(`${path}`, can('create'), crud.create);
   router.post(`${path}/import`, can('create'), crud.bulkCreate);
   router.get(`${path}/:id`, ...read, crud.getById);
-  router.put(`${path}/:id`, can('edit'), crud.update);
-  router.delete(`${path}/:id`, can('delete'), crud.remove);
+  const lock = locks[path.slice(1)];
+  router.put(`${path}/:id`, can('edit'), lock.requireHeld, crud.update);
+  router.delete(`${path}/:id`, can('delete'), lock.requireFree, crud.remove);
+  lock.mount(router, `${path}/:id`, { view: requireAnyPerm([app, 'view'], [app, 'edit']), edit: can('edit') });
 }
 
 mountCrud('/customers', makeCrud({

@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import { ListHeader, useSaving, DialogBehavior, confirmClose, Select } from "../../components.jsx";
 import { roles } from "../../mesApi.js";
+import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
+import { useEditLock, withEditLock } from "../../useEditLock.js";
 import { toast } from "../../ui.js";
 
 /* ═══════════════════════════════════════════════════════════════
@@ -211,7 +213,7 @@ export const getApiInfo = (modKey, actKey) => ({
    2. INDETERMINATE CHECKBOX COMPONENT
 ═══════════════════════════════════════════════════════════════ */
 
-function IndeterminateCheckbox({ checked, indeterminate, onChange, id, className = "" }) {
+function IndeterminateCheckbox({ checked, indeterminate, onChange, id, disabled = false, className = "" }) {
   const ref = useRef(null);
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = !!indeterminate;
@@ -220,6 +222,7 @@ function IndeterminateCheckbox({ checked, indeterminate, onChange, id, className
     <input
       ref={ref}
       id={id}
+      disabled={disabled}
       type="checkbox"
       checked={!!checked}
       onChange={onChange}
@@ -276,7 +279,7 @@ const SCOPE_OPTIONS = [
   { code: "CUSTOM",  label: "Tùy chỉnh" },
 ];
 
-function PermTreeEditor({ draft, setDraft, searchQuery = "", inheritedPerms = {} }) {
+function PermTreeEditor({ draft, setDraft, searchQuery = "", inheritedPerms = {}, readOnly = false }) {
   const [expandedCats, setExpandedCats] = useState(
     () => Object.fromEntries(PERM_TREE.map(c => [c.category, true]))
   );
@@ -353,7 +356,7 @@ function PermTreeEditor({ draft, setDraft, searchQuery = "", inheritedPerms = {}
               <IndeterminateCheckbox
                 checked={catState === "ALL"}
                 indeterminate={catState === "PARTIAL"}
-                onChange={() => handleToggleCat(cat)}
+                onChange={() => handleToggleCat(cat)} disabled={readOnly}
               />
               <button
                 className="flex-1 flex items-center gap-2 text-left min-w-0"
@@ -387,7 +390,7 @@ function PermTreeEditor({ draft, setDraft, searchQuery = "", inheritedPerms = {}
                         <IndeterminateCheckbox
                           checked={modState === "ALL"}
                           indeterminate={modState === "PARTIAL"}
-                          onChange={() => handleToggleMod(mod)}
+                          onChange={() => handleToggleMod(mod)} disabled={readOnly}
                         />
                         <button
                           className="flex-1 flex items-center gap-2 text-left min-w-0"
@@ -432,7 +435,7 @@ function PermTreeEditor({ draft, setDraft, searchQuery = "", inheritedPerms = {}
                                     <input
                                       type="checkbox"
                                       checked={isChecked}
-                                      onChange={() => handleToggleAction(mod.key, actKey)}
+                                      onChange={() => handleToggleAction(mod.key, actKey)} disabled={readOnly}
                                       className="w-4 h-4 mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600 flex-shrink-0"
                                     />
                                     <div className="flex-1 min-w-0">
@@ -482,7 +485,7 @@ function PermTreeEditor({ draft, setDraft, searchQuery = "", inheritedPerms = {}
                                                     "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
                                             }`}>
                                               <input type="radio" name={`scope_${mod.key}_${actKey}`} className="hidden"
-                                                checked={sel} onChange={() => handleChangeScope(mod.key, actKey, "scope", s.code)} />
+                                                checked={sel} disabled={readOnly} onChange={() => handleChangeScope(mod.key, actKey, "scope", s.code)} />
                                               <div className={`w-2.5 h-2.5 rounded-full border flex items-center justify-center flex-shrink-0 ${sel ? "border-blue-500" : "border-slate-300"}`}>
                                                 {sel && <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
                                               </div>
@@ -494,7 +497,7 @@ function PermTreeEditor({ draft, setDraft, searchQuery = "", inheritedPerms = {}
                                       {(actVal?.scope === "FACTORY" || actVal?.scope === "WAREHOUSE") && (
                                         <Select
                                           className="mt-2 w-full text-xs border border-slate-200 rounded px-2 py-1.5 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                                          value={actVal?.scopeValue || ""}
+                                          value={actVal?.scopeValue || ""} disabled={readOnly}
                                           onChange={e => handleChangeScope(mod.key, actKey, "scopeValue", e.target.value)}
                                         >
                                           <option value="">-- Chọn {actVal.scope === "FACTORY" ? "Nhà máy" : "Kho"} --</option>
@@ -535,7 +538,9 @@ function PermTreeEditor({ draft, setDraft, searchQuery = "", inheritedPerms = {}
    5. PERMISSION EDITOR – Named export (dùng trong Roles.jsx)
 ═══════════════════════════════════════════════════════════════ */
 
-export function PermissionEditor({ roleName, initialPerms, onSave, onCancel }) {
+// mode = useEditMode(): mở ra là xem, bấm Sửa mới sửa được; blocked: vừa mất quyền sửa → chưa cho lưu
+export function PermissionEditor({ roleName, initialPerms, onSave, onCancel, mode, blocked = false }) {
+  const readOnly = !!mode && !mode.editing;
   const [saving, guard] = useSaving();
   const [draft, setDraft] = useState(initialPerms || {});
   const [searchQuery, setSearchQuery] = useState("");
@@ -575,15 +580,17 @@ export function PermissionEditor({ roleName, initialPerms, onSave, onCancel }) {
             <div className="font-bold text-slate-800">{roleName}</div>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        {readOnly ? <EditButton mode={mode} /> : <div className="flex items-center gap-3">
+          {mode && <button onClick={mode.stop} disabled={saving} className="btn-ghost">Hủy</button>}
           <button onClick={() => setDraft(initialPerms || {})} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg flex items-center gap-2 transition-colors text-sm">
             <RotateCcw size={15} /> Đặt lại
           </button>
-          <button onClick={() => guard(() => onSave(draft))} disabled={saving} className="btn-primary disabled:opacity-60">
+          <button onClick={() => guard(() => onSave(draft))} disabled={saving || blocked || (mode && !mode.canSave)} className="btn-primary disabled:opacity-60">
             <Save size={15} /> {saving ? "Đang lưu…" : "Lưu cấu hình"}
           </button>
-        </div>
+        </div>}
       </div>
+      {mode && <EditLockBar lock={mode.lock} onResume={mode.resume} className="mx-4 mt-3" />}
 
       {/* Search + Stats */}
       <div className="px-5 py-3 bg-white border-b border-slate-100 flex items-center gap-3 flex-shrink-0">
@@ -593,8 +600,8 @@ export function PermissionEditor({ roleName, initialPerms, onSave, onCancel }) {
             onChange={e => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 outline-none" />
         </div>
-        <button onClick={handleSelectAll} className="px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium whitespace-nowrap">Chọn tất cả</button>
-        <button onClick={() => { if (window.confirm("Bỏ hết tất cả quyền?")) setDraft({}); }} className="px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium whitespace-nowrap">Bỏ hết</button>
+        <button onClick={handleSelectAll} hidden={readOnly} className="px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium whitespace-nowrap">Chọn tất cả</button>
+        <button onClick={() => { if (window.confirm("Bỏ hết tất cả quyền?")) setDraft({}); }} hidden={readOnly} className="px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 font-medium whitespace-nowrap">Bỏ hết</button>
         <span className="text-sm text-slate-500 whitespace-nowrap">
           <span className="font-bold text-blue-600">{totalSelected}</span> quyền đã chọn
         </span>
@@ -602,7 +609,7 @@ export function PermissionEditor({ roleName, initialPerms, onSave, onCancel }) {
 
       {/* Tree */}
       <div className="flex-1 overflow-y-auto p-4 space-y-2">
-        <PermTreeEditor draft={draft} setDraft={setDraft} searchQuery={searchQuery} />
+        <PermTreeEditor draft={draft} setDraft={setDraft} searchQuery={searchQuery} readOnly={readOnly} />
       </div>
     </div>
   );
@@ -612,7 +619,7 @@ export function PermissionEditor({ roleName, initialPerms, onSave, onCancel }) {
    6. PERMISSION DRAWER – Right-side overlay
 ═══════════════════════════════════════════════════════════════ */
 
-function PermissionDrawer({ open, onClose, roleName, initialPerms, onSave, inheritedPerms = {} }) {
+function PermissionDrawer({ open, onClose, roleName, initialPerms, onSave, inheritedPerms = {}, bar }) {
   const [saving, guard] = useSaving();
   const [draft, setDraft]         = useState(initialPerms || {});
   const [searchQuery, setSearchQuery] = useState("");
@@ -674,6 +681,7 @@ function PermissionDrawer({ open, onClose, roleName, initialPerms, onSave, inher
           </button>
         </div>
 
+        {bar}
         {/* Search + Select All */}
         <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex items-center gap-2 flex-shrink-0">
           <div className="relative flex-1">
@@ -726,7 +734,7 @@ function PermissionDrawer({ open, onClose, roleName, initialPerms, onSave, inher
               Hủy
             </button>
             <button
-              onClick={() => guard(() => onSave(draft))} disabled={saving}
+              onClick={() => guard(() => onSave(draft))} disabled={saving || !!bar}
               className="px-6 py-2 disabled:opacity-60 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg flex items-center gap-2 shadow-md transition-colors"
             >
               <Save size={15} /> {saving ? "Đang lưu…" : "Lưu cấu hình"}
@@ -778,14 +786,38 @@ export default function PermissionsModule() {
 
   const selectRole = useCallback(async (id, list = roleList) => {
     setRoleId(id);
-    if (!id) { setPerms({}); setParentId(""); setSavedParentId(""); setEffectivePerms({}); setInheritedPerms({}); return; }
+    if (!id) { setPerms({}); setParentId(""); setSavedParentId(""); setEffectivePerms({}); setInheritedPerms({}); return false; }
     try {
       const r = await roles.get(id);
       setPerms(r.permissions || {});
       setParentId(r.parent_id || ""); setSavedParentId(r.parent_id || "");
       fetchEffective(id);
-    } catch (e) { toast.error("Lỗi tải vai trò: " + e.message); }
+      return true;
+    } catch (e) { toast.error("Lỗi tải vai trò: " + e.message); return false; }
   }, [roleList, fetchEffective]);
+
+  /* ─── Khóa sửa (docs/specs/khoa-sua-dung-chung.md): mở hộp cấu hình = giữ khóa + tải bản mới nhất ─── */
+  const base = roleId ? `/roles/${roleId}` : null;
+  const lock = useEditLock(base);
+  const [opening, guardOpen] = useSaving();
+  const openDrawer = () => guardOpen(async () => {
+    if (!(await lock.acquire())) return;
+    const draftParent = parentId, changed = parentId !== savedParentId; // giữ lựa chọn kế thừa chưa lưu
+    if (!(await selectRole(roleId))) { lock.release(); return; }
+    if (changed) setParentId(draftParent);
+    setDrawerOpen(true);
+  });
+  const closeDrawer = () => { setDrawerOpen(false); lock.release(); };
+  const resumeDrawer = async () => {
+    const r = await lock.acquire();
+    if (r?.changed && (await selectRole(roleId))) toast("Dữ liệu đã được người khác sửa — đã tải bản mới, hãy sửa lại phần chưa lưu.", { icon: "⚠️", duration: 8000 });
+  };
+  // Sửa nhanh một thứ: giữ khóa, lấy quyền mới nhất trên máy chủ rồi mới sửa vào đó
+  const quickSave = (change) => withEditLock(base, async () => {
+    const r = await roles.get(roleId);
+    const next = change({ perms: JSON.parse(JSON.stringify(r.permissions || {})), parentId: r.parent_id || null });
+    await roles.savePermissions(roleId, next.perms, next.parentId);
+  });
 
   /* ─── Tính inherited = effective − direct ─── */
   useEffect(() => {
@@ -861,7 +893,7 @@ export default function PermissionsModule() {
     try {
       await roles.savePermissions(roleId, newPerms, parentId || null);
       toast.success("Đã lưu phân quyền!");
-      setDrawerOpen(false);
+      closeDrawer();
       selectRole(roleId);
     } catch (e) { toast.error("Lỗi lưu: " + e.message); }
   };
@@ -869,12 +901,13 @@ export default function PermissionsModule() {
   const handleDeleteDirectPerm = async (modKey, actKey) => {
     if (!window.confirm("Bạn có chắc muốn gỡ quyền này?")) return;
     try {
-      const newPerms = JSON.parse(JSON.stringify(perms));
-      if (newPerms[modKey]) {
-        delete newPerms[modKey][actKey];
-        if (Object.keys(newPerms[modKey]).length === 0) delete newPerms[modKey];
-      }
-      await roles.savePermissions(roleId, newPerms, savedParentId || null); // không lưu kèm kế thừa đang sửa dở
+      await quickSave((cur) => { // không lưu kèm kế thừa đang sửa dở
+        if (cur.perms[modKey]) {
+          delete cur.perms[modKey][actKey];
+          if (Object.keys(cur.perms[modKey]).length === 0) delete cur.perms[modKey];
+        }
+        return cur;
+      });
       toast.success("Đã gỡ quyền");
       selectRole(roleId);
     } catch (e) { toast.error("Lỗi: " + e.message); }
@@ -885,6 +918,7 @@ export default function PermissionsModule() {
   return (
     <div className="space-y-6">
       <ListHeader title="Phân quyền hệ thống" subtitle="Quản lý quyền truy cập và phạm vi dữ liệu theo vai trò" />
+      {!drawerOpen && <EditLockBar lock={lock} />}
 
       {/* Control Bar */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
@@ -918,9 +952,9 @@ export default function PermissionsModule() {
                   const name = roleList.find((r) => r.id === parentId)?.name;
                   if (!confirm(parentId ? `Đặt vai trò này kế thừa quyền từ "${name}"?` : "Bỏ kế thừa quyền của vai trò này?")) return;
                   try {
-                    // chỉ đổi kế thừa: gửi quyền ĐÃ LƯU (perms), không kèm phần đang sửa dở trong hộp thoại
-                    await roles.savePermissions(roleId, perms, parentId || null);
-                    setSavedParentId(parentId); fetchEffective(roleId);
+                    // chỉ đổi kế thừa: giữ nguyên quyền ĐÃ LƯU, không kèm phần đang sửa dở trong hộp thoại
+                    await quickSave((cur) => ({ ...cur, parentId: parentId || null }));
+                    await selectRole(roleId);
                     toast.success(parentId ? "Đã cập nhật kế thừa quyền" : "Đã bỏ kế thừa quyền");
                   } catch (err) { toast.error("Lỗi cập nhật kế thừa: " + err.message); }
                 })}>{savingParent ? "Đang lưu…" : "Lưu kế thừa"}</button>
@@ -930,8 +964,8 @@ export default function PermissionsModule() {
           </div>
           <div>
             <button
-              onClick={() => setDrawerOpen(true)}
-              disabled={!roleId}
+              onClick={openDrawer}
+              disabled={!roleId || opening || !!lock.other}
               className="h-[38px] px-5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold rounded-lg flex items-center gap-2 transition-colors shadow-sm text-sm"
             >
               <Edit size={16} /> Cấu hình quyền
@@ -1142,7 +1176,8 @@ export default function PermissionsModule() {
       {/* Drawer */}
       <PermissionDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={closeDrawer}
+        bar={drawerOpen && !lock.held ? <EditLockBar lock={lock} onResume={resumeDrawer} className="m-3" /> : null}
         roleName={activeRole?.name || ""}
         initialPerms={perms}
         onSave={handleSavePerms}

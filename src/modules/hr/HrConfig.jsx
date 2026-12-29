@@ -6,6 +6,7 @@ import { HrPage as Modal } from "./HrPage.jsx"; // chuẩn hóa: mở trang riê
 import { hrConfig } from "../../mesApi.js";
 import { inputCls, fmtDate, fmtDateTime, fmtDec, toast } from "../../ui.js";
 import { usePerm } from "../../perm.jsx";
+import LockedEdit from "../../LockedEdit.jsx";
 import { UnitPage } from "./ProductionUnits.jsx"; // sửa tổ = cùng trang với app Đơn vị sản xuất
 
 /* Cấu hình Chấm công & Nghỉ phép: Đơn vị/Tổ · Ca làm · Loại nghỉ · Ngày lễ · Nhân viên & PIN.
@@ -22,6 +23,9 @@ const KIND_LABEL = { XUONG: "Xưởng", PHONG: "Phòng", TO: "Tổ" };
 const KIND_OPTS = Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }));
 const STATUS_OPTS = [{ value: "Hoạt động", label: "Hoạt động" }, { value: "Không hoạt động", label: "Không hoạt động" }];
 const hhmm = (t) => (t ? String(t).slice(0, 5) : "—");
+
+/** Bản ghi mới nhất trên máy chủ (mở hộp sửa không dùng dòng cũ trong danh sách) */
+const freshOf = async (loader, id) => (await loader()).find((r) => r.id === id);
 
 /** Tải danh sách + trạng thái lỗi/đang tải dùng chung cho mọi tab */
 function useList(loader) {
@@ -59,7 +63,7 @@ function Check({ label, checked, onChange, disabled }) {
 const iconBtn = "p-1.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors";
 
 /** Hộp thoại form dùng chung: giữ state, chống bấm 2 lần, hỏi khi đóng có thay đổi. */
-function FormModal({ title, initial, onSubmit, onClose, children, submitLabel = "Lưu" }) {
+function FormModal({ title, initial, onSubmit, onClose, children, submitLabel = "Lưu", bar }) { // bar: dải báo mất quyền sửa (LockedEdit)
   const [v, setV] = useState(initial);
   const [saving, guard] = useSaving();
   const dirty = JSON.stringify(v) !== JSON.stringify(initial);
@@ -71,8 +75,9 @@ function FormModal({ title, initial, onSubmit, onClose, children, submitLabel = 
     <Modal title={title} onClose={onClose} dirty={dirty} locked={saving} size="md"
       footer={(close) => <>
         <button type="button" className="btn-ghost" onClick={close} disabled={saving}>Hủy</button>
-        <button type="button" className="btn-primary disabled:opacity-60" onClick={submit} disabled={saving}>{saving ? "Đang lưu…" : submitLabel}</button>
+        <button type="button" className="btn-primary disabled:opacity-60" onClick={submit} disabled={saving || !!bar}>{saving ? "Đang lưu…" : submitLabel}</button>
       </>}>
+      {bar}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">{children(v, set)}</div>
     </Modal>
   );
@@ -129,7 +134,8 @@ function UnitsTab({ canEdit }) {
         <UnitPage unit={edit} units={rows || []} employees={allEmps} shifts={allShifts} users={allUsers} canEdit={canEdit} onClose={() => setEdit(null)} onSaved={load} />
       )}
       {edit && !(edit.id && edit.kind === "TO") && (
-        <FormModal title={edit.id ? `Sửa ${edit.name}` : "Thêm đơn vị / tổ"} initial={{ code: edit.code || "", name: edit.name || "", kind: edit.kind, parent_id: edit.parent_id || "", status: edit.status, leader: edit.managers?.[0]?.id || "" }}
+        <LockedEdit base={edit.id && `/hr/org-units/${edit.id}`} title={`Sửa ${edit.name}`} fetchFresh={() => freshOf(hrConfig.orgUnits, edit.id)} onClose={() => setEdit(null)}>{(fresh, bar) => { const cur = edit.id ? fresh : edit; return (
+        <FormModal bar={bar} title={edit.id ? `Sửa ${edit.name}` : "Thêm đơn vị / tổ"} initial={{ code: cur.code || "", name: cur.name || "", kind: cur.kind, parent_id: cur.parent_id || "", status: cur.status, leader: cur.managers?.[0]?.id || "" }}
           onSubmit={save} onClose={() => setEdit(null)}>
           {(v, set) => <>
             <Field label="Mã" required><input className={inputCls} value={v.code} disabled={!!edit.id} spellCheck={false} autoComplete="off" placeholder="VD: THOI-T1…" onChange={(e) => set("code")(e.target.value)} /></Field>
@@ -172,17 +178,19 @@ function UnitsTab({ canEdit }) {
               </div>
             </>}
           </>}
-        </FormModal>
+        </FormModal>); }}</LockedEdit>
       )}
-      {mgr && (mgr.kind === "TO"
-        ? <LeaderModal unit={mgr} onClose={() => setMgr(null)} onSaved={load} />
-        : <ManagersModal unit={mgr} onClose={() => setMgr(null)} onSaved={load} />)}
+      {mgr && (
+        <LockedEdit base={`/hr/org-units/${mgr.id}`} title={mgr.name} fetchFresh={() => freshOf(hrConfig.orgUnits, mgr.id)} onClose={() => setMgr(null)}>{(cur, bar) => (cur.kind === "TO"
+          ? <LeaderModal unit={cur} bar={bar} onClose={() => setMgr(null)} onSaved={load} />
+          : <ManagersModal unit={cur} bar={bar} onClose={() => setMgr(null)} onSaved={load} />)}</LockedEdit>
+      )}
     </>
   );
 }
 
 /* Tổ: đúng 1 tổ trưởng, chọn trong nhân viên của chính tổ đó, phải có tài khoản đăng nhập (quy trình 11/2026). */
-function LeaderModal({ unit, onClose, onSaved }) {
+function LeaderModal({ unit, onClose, onSaved, bar }) {
   const [emps, setEmps] = useState(null);
   const initial = unit.managers[0]?.id || "";
   const [sel, setSel] = useState(initial);
@@ -206,8 +214,9 @@ function LeaderModal({ unit, onClose, onSaved }) {
     <Modal title={`Tổ trưởng — ${unit.name}`} onClose={onClose} size="md" locked={saving} dirty={sel !== initial}
       footer={(close) => <>
         <button type="button" className="btn-ghost" onClick={close} disabled={saving}>Hủy</button>
-        <button type="button" className="btn-primary disabled:opacity-60" onClick={save} disabled={saving || !emps}>{saving ? "Đang lưu…" : "Lưu tổ trưởng"}</button>
+        <button type="button" className="btn-primary disabled:opacity-60" onClick={save} disabled={saving || !emps || !!bar}>{saving ? "Đang lưu…" : "Lưu tổ trưởng"}</button>
       </>}>
+      {bar}
       {!emps ? <div className="text-sm text-slate-400">Đang tải…</div> : emps.length === 0 ? (
         <div className="text-sm text-amber-700">Chưa có nhân viên nào — tạo nhân viên trước.</div>
       ) : (
@@ -221,7 +230,7 @@ function LeaderModal({ unit, onClose, onSaved }) {
   );
 }
 
-function ManagersModal({ unit, onClose, onSaved }) {
+function ManagersModal({ unit, onClose, onSaved, bar }) {
   const [all, setAll] = useState(null);
   const initial = unit.managers.map((m) => m.id);
   const [sel, setSel] = useState(initial);
@@ -236,8 +245,9 @@ function ManagersModal({ unit, onClose, onSaved }) {
       dirty={JSON.stringify([...sel].sort()) !== JSON.stringify([...initial].sort())}
       footer={(close) => <>
         <button type="button" className="btn-ghost" onClick={close} disabled={saving}>Hủy</button>
-        <button type="button" className="btn-primary disabled:opacity-60" onClick={save} disabled={saving || !all}>{saving ? "Đang lưu…" : "Lưu người quản lý"}</button>
+        <button type="button" className="btn-primary disabled:opacity-60" onClick={save} disabled={saving || !all || !!bar}>{saving ? "Đang lưu…" : "Lưu người quản lý"}</button>
       </>}>
+      {bar}
       {!all ? <div className="text-sm text-slate-400">Đang tải…</div> : (
         <div className="space-y-1 max-h-80 overflow-y-auto">
           {all.map((u) => (
@@ -290,7 +300,8 @@ function ShiftsTab({ canEdit }) {
       {canEdit && <div className="flex justify-end"><button type="button" className="btn-primary" onClick={() => setEdit({})}><Plus size={16} /> Thêm ca</button></div>}
       <DataTable columns={columns} rows={rows || []} rowKey={(r) => r.id} loading={!rows} stateKey="hr:shifts" />
       {edit && (
-        <FormModal title={edit.id ? `Sửa ${edit.name}` : "Thêm ca làm"} initial={init(edit)} onSubmit={save} onClose={() => setEdit(null)}>
+        <LockedEdit base={edit.id && `/hr/shifts/${edit.id}`} title={`Sửa ${edit.name}`} fetchFresh={() => freshOf(hrConfig.shifts, edit.id)} onClose={() => setEdit(null)}>{(fresh, bar) => (
+        <FormModal bar={bar} title={edit.id ? `Sửa ${edit.name}` : "Thêm ca làm"} initial={init(edit.id ? fresh : edit)} onSubmit={save} onClose={() => setEdit(null)}>
           {(v, set) => <>
             <Field label="Mã ca" required><input className={inputCls} value={v.shift_code} disabled={!!edit.id} spellCheck={false} autoComplete="off" onChange={(e) => set("shift_code")(e.target.value)} /></Field>
             <Field label="Tên ca" required><input className={inputCls} value={v.name} autoComplete="off" onChange={(e) => set("name")(e.target.value)} /></Field>
@@ -318,7 +329,7 @@ function ShiftsTab({ canEdit }) {
             <Check label="Tính tăng ca" checked={v.ot_enabled} onChange={set("ot_enabled")} />
             <Check label="Tăng ca cần duyệt" checked={v.ot_requires_approval} disabled={!v.ot_enabled} onChange={set("ot_requires_approval")} />
           </>}
-        </FormModal>
+        </FormModal>)}</LockedEdit>
       )}
     </>
   );
@@ -352,9 +363,10 @@ function LeaveTypesTab({ canEdit }) {
       {canEdit && <div className="flex justify-end"><button type="button" className="btn-primary" onClick={() => setEdit({ status: "Hoạt động", paid: true })}><Plus size={16} /> Thêm loại nghỉ</button></div>}
       <DataTable columns={columns} rows={rows || []} rowKey={(r) => r.id} loading={!rows} stateKey="hr:leave-types" />
       {edit && (
-        <FormModal title={edit.id ? `Sửa ${edit.name}` : "Thêm loại nghỉ"} onSubmit={save} onClose={() => setEdit(null)}
-          initial={{ code: edit.code || "", name: edit.name || "", paid: !!edit.paid, uses_balance: !!edit.uses_balance, annual_days: Number(edit.annual_days || 0),
-            requires_attachment: !!edit.requires_attachment, requires_hr_approval: !!edit.requires_hr_approval, status: edit.status }}>
+        <LockedEdit base={edit.id && `/hr/leave-types/${edit.id}`} title={`Sửa ${edit.name}`} fetchFresh={() => freshOf(hrConfig.leaveTypes, edit.id)} onClose={() => setEdit(null)}>{(fresh, bar) => { const cur = edit.id ? fresh : edit; return (
+        <FormModal bar={bar} title={edit.id ? `Sửa ${edit.name}` : "Thêm loại nghỉ"} onSubmit={save} onClose={() => setEdit(null)}
+          initial={{ code: cur.code || "", name: cur.name || "", paid: !!cur.paid, uses_balance: !!cur.uses_balance, annual_days: Number(cur.annual_days || 0),
+            requires_attachment: !!cur.requires_attachment, requires_hr_approval: !!cur.requires_hr_approval, status: cur.status }}>
           {(v, set) => <>
             <Field label="Mã" required><input className={inputCls} value={v.code} disabled={!!edit.id} spellCheck={false} autoComplete="off" onChange={(e) => set("code")(e.target.value)} /></Field>
             <Field label="Tên" required><input className={inputCls} value={v.name} autoComplete="off" onChange={(e) => set("name")(e.target.value)} /></Field>
@@ -367,7 +379,7 @@ function LeaveTypesTab({ canEdit }) {
             </div>
             {edit.id && <Field label="Trạng thái"><SearchSelect value={v.status} onChange={set("status")} options={STATUS_OPTS} ariaLabel="Trạng thái" /></Field>}
           </>}
-        </FormModal>
+        </FormModal>); }}</LockedEdit>
       )}
     </>
   );

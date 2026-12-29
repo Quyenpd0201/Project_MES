@@ -4,10 +4,11 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ListHeader, DataTable, LoadError, useSaving } from "../../components.jsx";
 import { HrPage as Modal } from "./HrPage.jsx"; // chuẩn hóa: mở trang riêng thay popup
 import { hrLeave } from "../../mesApi.js";
+import LockedEdit from "../../LockedEdit.jsx";
 import { inputCls, fmtDec, toast } from "../../ui.js";
 import { usePerm } from "../../perm.jsx";
 
-function AdjustModal({ row, onClose, onDone }) {
+function AdjustModal({ row, onClose, onDone, bar }) {
   const [v, setV] = useState({ adjusted: row.adjusted, reason: "" });
   const [saving, guard] = useSaving();
   const submit = () => guard(async () => {
@@ -18,8 +19,9 @@ function AdjustModal({ row, onClose, onDone }) {
     <Modal title={`Chỉnh số dư — ${row.employee_name} · ${row.leave_type_name} ${row.year}`} onClose={onClose} size="sm" locked={saving} dirty={!!v.reason}
       footer={(close) => <>
         <button type="button" className="btn-ghost" onClick={close} disabled={saving}>Hủy</button>
-        <button type="button" className="btn-primary disabled:opacity-60" disabled={saving || !v.reason.trim()} onClick={submit}>{saving ? "Đang lưu…" : "Lưu"}</button>
+        <button type="button" className="btn-primary disabled:opacity-60" disabled={saving || !v.reason.trim() || !!bar} onClick={submit}>{saving ? "Đang lưu…" : "Lưu"}</button>
       </>}>
+      {bar}
       <div className="space-y-3">
         <label className="block"><span className="text-sm font-medium text-slate-600">Cộng / trừ thêm (ngày, bước 0,5)</span>
           <input type="number" step={0.5} className={inputCls + " mt-1"} value={v.adjusted} onChange={(e) => setV((s) => ({ ...s, adjusted: e.target.value }))} />
@@ -68,7 +70,10 @@ export default function LeaveBalances() {
       </label>
       {err ? <LoadError message={`Không tải được số dư (${err})`} onRetry={load} />
         : <DataTable columns={columns} rows={rows || []} rowKey={(r) => `${r.employee_id}|${r.leave_type_id}`} loading={!rows} stateKey="hr:leave-balances" pageSize={20} />}
-      {editing && <AdjustModal row={editing} onClose={() => setEditing(null)} onDone={load} />}
+      {editing && <LockedEdit base={`/hr/leave-balances/${editing.employee_id}/${editing.year}/${editing.leave_type_id}`} title={`Chỉnh số dư — ${editing.employee_name}`} onClose={() => setEditing(null)}
+        fetchFresh={async () => (await hrLeave.balances({ year: editing.year })).data.find((r) => r.employee_id === editing.employee_id && r.leave_type_id === editing.leave_type_id)}>
+        {(row, bar) => <AdjustModal row={row} bar={bar} onClose={() => setEditing(null)} onDone={load} />}
+      </LockedEdit>}
     </div>
   );
 }

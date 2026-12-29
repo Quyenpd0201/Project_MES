@@ -5,6 +5,8 @@ import { HrPage } from "./HrPage.jsx";
 import { hrConfig } from "../../mesApi.js";
 import { inputCls, toast } from "../../ui.js";
 import { usePerm } from "../../perm.jsx";
+import EditLockBar, { EditButton } from "../../EditLockBar.jsx";
+import { useEditMode, withEditLock } from "../../useEditLock.js";
 import { DEFAULT_STAGES } from "../../productionDefaults.js";
 
 /* App "Đơn vị sản xuất" (11/2026): mỗi tổ = 1 tablet = 1 tổ trưởng.
@@ -25,19 +27,33 @@ function Field({ label, required, hint, className = "", children }) {
   );
 }
 
-export function UnitPage({ unit, units, employees, shifts, users = [], canEdit, onClose, onSaved }) {
-  const isNew = !unit.id;
-  const initial = useMemo(() => ({
+const unitForm = (unit, employees) => ({
     code: unit.code || "", name: unit.name || "", parent_id: unit.parent_id || "", status: unit.status || "Hoạt động", stage: unit.stage || "",
     leader: unit.managers?.[0]?.id || "",
     members: employees.filter((e) => unit.id && e.org_unit_id === unit.id).map((e) => e.id),
     default_shift_id: unit.default_shift_id || "", work_days: unit.work_days || [1, 2, 3, 4, 5, 6],
-  }), [unit, employees]);
+});
+
+export function UnitPage({ unit: listUnit, units, employees: listEmployees, shifts, users = [], canEdit, onClose, onSaved }) {
+  const [{ unit, employees }, setSrc] = useState({ unit: listUnit, employees: listEmployees });
+  const isNew = !unit.id;
+  const initial = useMemo(() => unitForm(unit, employees), [unit, employees]);
   const [v, setV] = useState(initial);
+  // Mở ra là xem, bấm Sửa mới giữ khóa và tải bản mới nhất (docs/specs/khoa-sua-dung-chung.md)
+  const load = async () => {
+    try {
+      const [us, es] = await Promise.all([hrConfig.orgUnits(), hrConfig.employees()]);
+      const u = us.find((x) => x.id === unit.id);
+      if (!u) throw new Error("Không tìm thấy tổ, có thể đã bị xóa.");
+      setSrc({ unit: u, employees: es }); setV(unitForm(u, es));
+      return true;
+    } catch (e) { toast.error(e.message); return false; }
+  };
+  const mode = useEditMode(!isNew && `/hr/org-units/${unit.id}`, load);
   const [saving, guard] = useSaving();
   const set = (k) => (val) => setV((s) => ({ ...s, [k]: val }));
   const dirty = JSON.stringify(v) !== JSON.stringify(initial);
-  const ro = !canEdit;
+  const ro = !canEdit || !mode.editing;
 
   const parentOpts = units.filter((u) => u.kind !== "TO" && u.status === "Hoạt động").map((u) => ({ value: u.id, label: u.name }));
   const unitName = Object.fromEntries(units.map((u) => [u.id, u.name]));
@@ -69,11 +85,14 @@ export function UnitPage({ unit, units, employees, shifts, users = [], canEdit, 
     try {
       let id = unit.id;
       if (isNew) id = (await hrConfig.createOrgUnit({ code: v.code, name: v.name, kind: "TO", parent_id: v.parent_id })).id;
-      await hrConfig.updateOrgUnit(id, { name: v.name, kind: "TO", parent_id: v.parent_id, status: v.status, stage: v.stage || null,
-        default_shift_id: v.default_shift_id || null, work_days: v.work_days });
-      // Nhân viên trước, tổ trưởng sau (tổ trưởng phải là nhân viên của tổ)
-      if (isNew || JSON.stringify([...v.members].sort()) !== JSON.stringify([...initial.members].sort())) await hrConfig.setMembers(id, v.members);
-      if (isNew ? v.leader : v.leader !== initial.leader) await hrConfig.setManagers(id, v.leader ? [v.leader] : []);
+      const saveAll = async () => {
+        await hrConfig.updateOrgUnit(id, { name: v.name, kind: "TO", parent_id: v.parent_id, status: v.status, stage: v.stage || null,
+          default_shift_id: v.default_shift_id || null, work_days: v.work_days });
+        // Nhân viên trước, tổ trưởng sau (tổ trưởng phải là nhân viên của tổ)
+        if (isNew || JSON.stringify([...v.members].sort()) !== JSON.stringify([...initial.members].sort())) await hrConfig.setMembers(id, v.members);
+        if (isNew ? v.leader : v.leader !== initial.leader) await hrConfig.setManagers(id, v.leader ? [v.leader] : []);
+      };
+      await (isNew ? withEditLock(`/hr/org-units/${id}`, saveAll) : saveAll());
       toast.success(isNew ? `Đã tạo ${v.name}` : `Đã lưu ${v.name}`);
       onSaved(); onClose();
     } catch (e) { toast.error(e.message); }
@@ -83,9 +102,11 @@ export function UnitPage({ unit, units, employees, shifts, users = [], canEdit, 
     <HrPage title={isNew ? "Thêm tổ sản xuất" : unit.name} section={null} onClose={onClose} dirty={dirty} locked={saving}
       footer={(close) => <>
         <button type="button" className="btn-ghost" onClick={close} disabled={saving}>{ro ? "Đóng" : "Hủy"}</button>
-        {!ro && <button type="button" className="btn-primary disabled:opacity-60" onClick={save} disabled={saving}>{saving ? "Đang lưu…" : "Lưu"}</button>}
+        {canEdit && !mode.editing && <EditButton mode={mode} />}
+        {!ro && <button type="button" className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed" onClick={save} disabled={saving || !mode.canSave}>{saving ? "Đang lưu…" : "Lưu"}</button>}
       </>}>
       <div className="space-y-5">
+        <EditLockBar lock={mode.lock} onResume={mode.resume} />
         <Section title="1. Thông tin tổ" collapsible={false}>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4">
             <Field label="Mã tổ" required><input className={inputCls} value={v.code} disabled={!isNew || ro} placeholder="VD: CAT-T1" spellCheck={false} onChange={(e) => set("code")(e.target.value)} /></Field>

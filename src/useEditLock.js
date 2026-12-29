@@ -87,7 +87,10 @@ export function useEditLock(base) {
     const drop = () => { const t = token.current; if (t) { token.current = null; editLock.release(base, t); } };
     const onHide = () => { if (token.current) { drop(); setHeld(false); setLost("Trang vừa được mở lại nên quyền sửa đã được nhả."); } };
     window.addEventListener("pagehide", onHide);
-    return () => { window.removeEventListener("pagehide", onHide); alive.current = false; drop(); };
+    return () => { // đổi sang bản ghi khác hoặc rời màn: về trạng thái ban đầu
+      window.removeEventListener("pagehide", onHide); alive.current = false; drop();
+      stamp.current = null; setHeld(false); setOther(null); setLost("");
+    };
   }, [base]);
 
   return { base, held, other, lost, acquire, release, refresh };
@@ -102,6 +105,7 @@ export function useEditMode(base, load) {
   const lock = useEditLock(base);
   const [on, setOn] = useState(false);
   const [entering, setEntering] = useState(false);
+  useEffect(() => () => setOn(false), [base]); // đổi sang bản ghi khác: về chế độ xem
   const start = async () => {
     setEntering(true);
     try {

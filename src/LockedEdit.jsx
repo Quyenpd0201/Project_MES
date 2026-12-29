@@ -12,6 +12,8 @@ export default function LockedEdit({ base, title, fetchFresh, onClose, children 
   const [rec, setRec] = useState(null);
   const [ver, setVer] = useState(0); // tải lại bản mới → vẽ lại form từ đầu
   const [busy, setBusy] = useState(!!base);
+  const [slow, setSlow] = useState(false); // chỉ hiện hộp chờ khi mạng chậm (tránh nháy màn hình)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 500); return () => clearTimeout(t); }, []);
 
   const load = useCallback(async () => {
     try {
@@ -34,6 +36,7 @@ export default function LockedEdit({ base, title, fetchFresh, onClose, children 
 
   if (!base) return children({}, null);
   if (rec) return <React.Fragment key={ver}>{children(rec, lock.lost || lock.other ? <EditLockBar lock={lock} onResume={resume} className="mb-4" /> : null)}</React.Fragment>;
+  if (busy && !slow) return null;
   return (
     <Modal title={title} size="sm" onClose={onClose} dirty={false} z="z-[70]"
       footer={<>
