@@ -1,12 +1,14 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { getAppSettings } from "../../appSettings.js";
-import { Layers, CalendarClock, RotateCcw, ShoppingCart, AlertTriangle, ClipboardList, Save, ChevronLeft, ChevronRight, CalendarRange, Star } from "lucide-react";
+import { Layers, CalendarClock, RotateCcw, ShoppingCart, AlertTriangle, ClipboardList, Save, CalendarRange, Star } from "lucide-react";
 import { ListHeader, usePager, DataTable, useSaving, DialogBehavior, confirmClose, DateInput, Select } from "../../components.jsx";
-import { planning, production } from "../../mesApi.js";
+import { planning } from "../../mesApi.js";
 import { workersForStage, DEFAULT_STAGES, stageFactory } from "../../productionDefaults.js";
 import {  inputCls, fmt, fmtDate, statusClass , toast } from "../../ui.js";
 import { ScheduleModal } from "./Production.jsx";
 import { usePerm } from "../../perm.jsx";
+
+const ScheduleGantt = lazy(() => import("./ScheduleGantt.jsx")); // tab Lịch sản xuất (Gantt theo máy)
 
 const Field = ({ label, children }) => (
   <div><label className="block text-sm font-medium text-slate-600 mb-1.5">{label}</label>{children}</div>
@@ -494,125 +496,6 @@ function MaterialTab({ onOpenProduct }) {
   );
 }
 
-/* ====== Lịch sản xuất — bảng tuần, kéo-thả xếp lịch ====== */
-const toYMD = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const mondayOf = (d) => { const x = new Date(d); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); x.setHours(0, 0, 0, 0); return x; };
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const DOW = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-
-function ScheduleBoard({ onOpenOrder }) {
-  const [orders, setOrders] = useState([]);
-  const [anchor, setAnchor] = useState(mondayOf(new Date()));
-  const [dragId, setDragId] = useState(null);
-  const [over, setOver] = useState(null);
-
-  const load = useCallback(async () => {
-    try {
-      const rows = await production.list({});
-      setOrders((rows || []).filter((o) => !["Hoàn thành", "Đã hủy"].includes(o.status)));
-    } catch (e) { toast.error("Lỗi tải lịch: " + e.message); }
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  const days = [...Array(7)].map((_, i) => addDays(anchor, i));
-  const dkey = (o) => { const v = o.start_date || o.planned_date; return v ? String(v).slice(0, 10) : null; };
-  const unscheduled = orders.filter((o) => !dkey(o));
-  const ordersOn = (d) => orders.filter((o) => dkey(o) === toYMD(d));
-  const today = toYMD(new Date());
-  const maxQty = Math.max(1, ...days.map((d) => ordersOn(d).reduce((s, o) => s + Number(o.quantity || 0), 0)));
-
-  const drop = async (e, date) => {
-    setOver(null);
-    const id = (e && e.dataTransfer && e.dataTransfer.getData("text/plain")) || dragId;
-    const o = orders.find((x) => x.id === id);
-    if (!o) return;
-    const nd = date ? toYMD(date) : "";
-    if ((dkey(o) || "") === nd) return;
-    try { await production.reschedule(o.id, nd); load(); }
-    catch (e) { toast.error("Lỗi xếp lịch: " + e.message); }
-  };
-
-  const Card = ({ o }) => (
-    <div draggable
-      onDragStart={(e) => { e.dataTransfer.setData("text/plain", o.id); e.dataTransfer.effectAllowed = "move"; setDragId(o.id); }}
-      onDragEnd={() => setDragId(null)}
-      onClick={() => onOpenOrder?.(o.id)}
-      className="cursor-move bg-white border border-slate-200 rounded-lg p-2 text-xs shadow-sm hover:shadow hover:border-blue-300 transition">
-      <div className="font-semibold text-blue-600">{o.order_code}</div>
-      <div className="text-slate-700 truncate">{o.product_name}</div>
-      <div className="text-slate-400 truncate">{[o.attr_color, o.attr_size].filter(Boolean).join(" · ")} · {fmt(o.quantity)} {o.unit}</div>
-      {Number(o.produced_qty) > 0 && (
-        <div className="mt-1">
-          <div className="flex justify-between text-[10px] text-slate-500"><span>{fmt(o.produced_qty)}/{fmt(o.quantity)}</span><span className={pctOf(o.produced_qty, o.quantity) >= 100 ? "text-emerald-600 font-semibold" : ""}>{pctOf(o.produced_qty, o.quantity)}%</span></div>
-          <div className="h-1 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full ${pctOf(o.produced_qty, o.quantity) >= 100 ? "bg-emerald-500" : "bg-blue-500"}`} style={{ width: `${Math.max(pctOf(o.produced_qty, o.quantity), 4)}%` }} /></div>
-        </div>
-      )}
-      <div className="flex items-center justify-between mt-1">
-        <span className="text-rose-500">Giao {fmtDate(o.due_date)}</span>
-        <span className={`inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium ${statusClass(o.status)}`}>{o.status}</span>
-      </div>
-    </div>
-  );
-
-  const Column = ({ title, sub, date, items, highlight }) => (
-    <div className="flex-1 min-w-[150px] flex flex-col">
-      <div className={`px-2 py-1.5 rounded-t-lg text-center text-xs font-semibold border ${highlight ? "bg-blue-600 text-white border-blue-600" : "bg-slate-50 text-slate-600 border-slate-200"}`}>
-        {title}{sub && <div className="text-[10px] font-normal opacity-80">{sub}</div>}
-      </div>
-      <div
-        onDragOver={(e) => { e.preventDefault(); setOver(date === undefined ? "un" : toYMD(date)); }}
-        onDragLeave={() => setOver(null)}
-        onDrop={(e) => drop(e, date)}
-        className={`flex-1 border border-t-0 rounded-b-lg p-1.5 space-y-1.5 min-h-[120px] ${over === (date === undefined ? "un" : toYMD(date)) ? "bg-blue-50 border-blue-300" : "border-slate-200"}`}>
-        {items.map((o) => <Card key={o.id} o={o} />)}
-        {!items.length && <div className="text-[11px] text-slate-300 text-center py-4">—</div>}
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <p className="text-sm text-slate-500">Kéo-thả lệnh vào ngày để <b>xếp lịch / sắp thứ tự làm trước–sau</b>. Cột "Chưa xếp" gồm lệnh chưa có ngày SX.</p>
-        <div className="flex items-center gap-2">
-          <button onClick={() => setAnchor(addDays(anchor, -7))} className="btn-ghost px-2"><ChevronLeft size={16} /></button>
-          <span className="text-sm font-medium text-slate-700">Tuần {days[0].getDate()}/{days[0].getMonth() + 1} – {days[6].getDate()}/{days[6].getMonth() + 1}</span>
-          <button onClick={() => setAnchor(addDays(anchor, 7))} className="btn-ghost px-2"><ChevronRight size={16} /></button>
-          <button onClick={() => setAnchor(mondayOf(new Date()))} className="btn-ghost">Tuần này</button>
-          <button onClick={load} className="btn-ghost"><RotateCcw size={16} /> Làm mới</button>
-        </div>
-      </div>
-
-      {/* Biểu đồ tải theo ngày */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4">
-        <div className="text-xs font-semibold text-slate-500 mb-2">Tải sản xuất theo ngày (tổng SL)</div>
-        <div className="flex items-end gap-2 h-24">
-          {days.map((d) => {
-            const list = ordersOn(d);
-            const q = list.reduce((s, o) => s + Number(o.quantity || 0), 0);
-            return (
-              <div key={toYMD(d)} className="flex-1 flex flex-col items-center justify-end gap-1">
-                <div className="text-[10px] text-slate-500">{q ? fmt(q) : ""}</div>
-                <div className={`w-full rounded-t ${toYMD(d) === today ? "bg-blue-500" : "bg-blue-300"}`} style={{ height: `${(q / maxQty) * 100}%`, minHeight: q ? 4 : 0 }} />
-                <div className={`text-[10px] ${toYMD(d) === today ? "text-blue-600 font-semibold" : "text-slate-400"}`}>{DOW[(d.getDay() + 6) % 7]} {d.getDate()}/{d.getMonth() + 1}</div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Bảng kéo-thả */}
-      <div className="flex gap-2 overflow-x-auto pb-2">
-        <Column title="Chưa xếp" sub={`${unscheduled.length} lệnh`} date={undefined} items={unscheduled} />
-        {days.map((d) => (
-          <Column key={toYMD(d)} title={`${DOW[(d.getDay() + 6) % 7]} ${d.getDate()}/${d.getMonth() + 1}`}
-            date={d} items={ordersOn(d)} highlight={toYMD(d) === today} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /* ====== Hub Kế hoạch ====== */
 export default function PlanningModule({ lookups, onOpenOrder, onOpenProduct, initialTab, onTabChange }) {
   const [tab, setTabState] = useState(initialTab || "orders");
@@ -637,7 +520,7 @@ export default function PlanningModule({ lookups, onOpenOrder, onOpenProduct, in
       </div>
       {tab === "orders" && <OrderPlanningTab lookups={lookups} mode="ontime" />}
       {tab === "overdue" && <OrderPlanningTab lookups={lookups} mode="overdue" />}
-      {tab === "board" && <ScheduleBoard onOpenOrder={onOpenOrder} />}
+      {tab === "board" && <Suspense fallback={<div className="py-10 text-sm text-slate-400">Đang tải lịch…</div>}><ScheduleGantt onOpenOrder={onOpenOrder} /></Suspense>}
       {tab === "material" && <MaterialTab onOpenProduct={onOpenProduct} />}
     </div>
   );

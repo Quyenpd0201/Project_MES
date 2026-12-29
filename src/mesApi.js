@@ -143,6 +143,8 @@ export const planning = {
   generate: (data) => http(`/planning/generate`, body("POST", data)),
   groups: (statuses) => http(`/planning/groups${statuses ? "?status=" + encodeURIComponent(statuses) : ""}`),
   materialRequirements: () => http(`/planning/material-requirements`),
+  schedule: (from, to) => http(`/planning/schedule?from=${from}&to=${to}`),
+  saveSchedule: (taskId, data) => http(`/planning/schedule/${taskId}`, body("PUT", data)),
 };
 
 export const inventory = {
