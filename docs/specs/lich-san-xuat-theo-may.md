@@ -13,3 +13,8 @@ Tab "Lịch sản xuất" trong màn Kế hoạch sản xuất. Ngang là ngày 
 
 API: `GET /api/planning/schedule?from&to` (tối đa 62 ngày) · `PUT /api/planning/schedule/:taskId` `{ machine_id, start, end }`.
 Không đổi cấu trúc CSDL. Gỡ: quay lại code cũ.
+
+## Bản mobile (chủ dự án yêu cầu 2026-12-29)
+
+Tab "Lịch SX" trong app, dùng chung API ở trên nên lọc theo đội và quyền giống hệt web. Hiện với tổ trưởng và giám đốc.
+Khác web: không kéo thả; bấm vào việc → chọn máy → chọn từ ngày, đến ngày. Cột tên máy đứng yên, phần ngày vuốt ngang.
