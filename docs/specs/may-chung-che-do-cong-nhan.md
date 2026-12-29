@@ -11,6 +11,7 @@ Công nhân không có tài khoản riêng. Máy tính bảng đang mở bằng 
 4. Chỉ tổ trưởng (hoặc admin, người có quyền sửa sản xuất không gắn đội) bấm Hoàn thành / Kết thúc việc — áp cho cả tài khoản công nhân riêng.
    Lưu ý: mỗi cuộn vẫn nhập kho ngay khi ghi (đã chốt 2026-11-23); "Hoàn thành" ở đây là đóng dòng việc.
 5. Để yên 3 phút hoặc bấm "Xong" → về danh sách tên. Thoát chế độ công nhân: đăng nhập bằng tài khoản + mật khẩu.
+   Tổ trưởng phải tự gõ mật khẩu mỗi lần: ô mật khẩu không nhớ, không cho trình duyệt / máy điền sẵn (chốt 2026-12-29).
 6. Ghi vết: sổ kho ghi tên công nhân đã nhập PIN; dòng cuộn mang tên người được giao; bật chế độ, vào bằng PIN, đổi trạng thái ghi `hr_audit_logs`.
 
 ## Kỹ thuật
