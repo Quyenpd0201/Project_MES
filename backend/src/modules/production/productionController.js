@@ -14,6 +14,7 @@ const { issueSlipFIFO, SlipIssueError } = require('../../core/lib/slipIssue');
 const { isNewFlow, RUN_TASK_STATUSES, hasIssuedMaterials, assertCanRun, assertCanRecordOutput, gateErrorResponse, isQtyReached, canComplete, materialsProgress } = require('./materialGate');
 const { assertTask, assertCanFinish, canAssign, NEEDS_WORKER_SQL, stageScope, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage } = require('./stageScope');
 const { orderVisibleSql, applyStageView } = require('./stageView');
+const { assertFree, assertHeld, keepNewRolls } = require('./orderLock');
 
 // Công đoạn cuối của 1 lệnh: 'Cắt' nếu có task Cắt, ngược lại 'Thổi'
 // Thành phẩm (bao bì) luôn tính theo Cắt, kể cả khi chưa có dòng Cắt — khớp finalStageOf() (cần alias p = products).
@@ -1085,6 +1086,7 @@ exports.savePlannedMaterials = async (req, res) => {
     await client.query(`SELECT 1 FROM outbound_slips WHERE prod_order_id = $1 ORDER BY id FOR UPDATE`, [poId]);
     const po = (await client.query(`SELECT status, nvl_strict FROM production_orders WHERE id = $1 FOR UPDATE`, [poId])).rows[0];
     if (!po) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' }); }
+    await assertHeld(client, req, poId);
     if (po.status === 'Đã hủy') { await client.query('ROLLBACK'); return res.status(400).json({ message: 'Lệnh đã Hủy — không sửa được NVL.' }); }
     // Lệnh mới: chỉ nhận sản phẩm loại NVL (lệnh cũ giữ như trước)
     const notNvl = isNewFlow(po) ? await nonMaterialError(client, lines) : null;
@@ -1096,7 +1098,7 @@ exports.savePlannedMaterials = async (req, res) => {
     await syncPendingSlip(client, poId); // phiếu Chờ xuất của lệnh cập nhật đè theo danh sách mới
     await client.query('COMMIT');
     res.json({ message: 'Đã lưu NVL cần cung cấp', count: lines.length });
-  } catch (err) { await client.query('ROLLBACK'); console.error(err); if (stockErrorResponse(res, err)) return; res.status(500).json({ message: 'Lỗi khi lưu NVL cần cung cấp' }); }
+  } catch (err) { await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return; console.error(err); if (stockErrorResponse(res, err)) return; res.status(500).json({ message: 'Lỗi khi lưu NVL cần cung cấp' }); }
   finally { client.release(); }
 };
 
@@ -1118,6 +1120,7 @@ exports.requestMaterials = async (req, res) => {
     const po = (await client.query(
       `SELECT order_code, materials_issued, status, nvl_strict FROM production_orders WHERE id = $1 AND is_deleted = FALSE FOR UPDATE`, [poId])).rows[0];
     if (!po) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' }); }
+    await assertFree(client, req, poId);
     const strict = isNewFlow(po);
     if (['Đã hủy', 'Hoàn thành'].includes(po.status)) {
       await client.query('ROLLBACK');
@@ -1189,7 +1192,7 @@ exports.requestMaterials = async (req, res) => {
     await client.query('COMMIT');
     res.json({ message: `Đã tạo phiếu xuất kho ${slip.slip_code} (Chờ xuất). Vào Kho → Xuất kho để xác nhận trừ tồn.`, slip_code: slip.slip_code, slip_id: slip.id, count: plan.length });
   } catch (err) {
-    await client.query('ROLLBACK'); console.error(err);
+    await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return; console.error(err);
     if (stockErrorResponse(res, err)) return;
     res.status(500).json({ message: 'Lỗi khi yêu cầu NVL — vui lòng thử lại hoặc báo quản trị.' }); // không trả chi tiết CSDL
   }
@@ -1225,6 +1228,7 @@ exports.createMaterialReturn = async (req, res) => {
     const po = (await client.query(`SELECT id, order_code, status, quantity, nvl_strict FROM production_orders WHERE id = $1 AND is_deleted = FALSE FOR UPDATE`, [poId])).rows[0];
     if (!po) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Không tìm thấy lệnh sản xuất' }); }
     if (po.status === 'Đã hủy') { await client.query('ROLLBACK'); return res.status(400).json({ message: 'Lệnh đã Hủy — NVL đã được trả khi hủy lệnh.' }); }
+    await assertFree(client, req, poId);
     const sources = await orderSources(client, poId);
     const byId = new Map(sources.map((r) => [r.trx_id, r]));
     const picks = [];
@@ -1278,7 +1282,7 @@ exports.createMaterialReturn = async (req, res) => {
     await client.query('COMMIT');
     res.status(201).json({ message: `Đã lập phiếu ${code} và nhập NVL về kho.`, return_code: code });
   } catch (err) {
-    await client.query('ROLLBACK'); console.error(err);
+    await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return; console.error(err);
     if (stockErrorResponse(res, err)) return;
     res.status(500).json({ message: 'Lỗi khi trả NVL' });
   } finally { client.release(); }
@@ -1297,6 +1301,7 @@ exports.finish = async (req, res) => {
     await client.query(`SELECT 1 FROM outbound_slips WHERE prod_order_id = $1 ORDER BY id FOR UPDATE`, [poId]);
     const po = (await client.query(`SELECT id, order_code, status, quantity, nvl_strict FROM production_orders WHERE id = $1 AND is_deleted = FALSE FOR UPDATE`, [poId])).rows[0];
     if (!po) return bail(404, { message: 'Không tìm thấy lệnh sản xuất' });
+    await assertFree(client, req, poId);
     if (!isNewFlow(po)) return bail(400, { message: `Lệnh ${po.order_code} theo cách cũ — "Kết thúc lệnh" chỉ dùng cho lệnh xuất NVL ngay.` });
     if (po.status !== 'Đang sản xuất') return bail(400, { message: `Lệnh ${po.order_code} đang "${po.status}" — chỉ kết thúc được lệnh Đang sản xuất.` });
     // Spec 10.8: còn dòng phân công đang chạy (RUN_TASK_STATUSES) → chặn, nêu rõ từng dòng
@@ -1323,7 +1328,7 @@ exports.finish = async (req, res) => {
     await client.query('COMMIT');
     res.json({ message: `Đã kết thúc lệnh ${po.order_code}.` });
   } catch (err) {
-    await client.query('ROLLBACK'); console.error(err);
+    await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return; console.error(err);
     res.status(500).json({ message: 'Lỗi khi kết thúc lệnh' });
   } finally { client.release(); }
 };
@@ -1357,6 +1362,7 @@ exports.updateTask = async (req, res) => {
        WHERE t.id = $1 AND po.is_deleted = FALSE FOR UPDATE OF po`, [taskId])).rows[0];
     if (!own) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Không tìm thấy lô' }); }
     await assertTask(req, own);
+    await assertFree(client, req, own.id);
     if (own.po_status === 'Đã hủy') {
       await client.query('ROLLBACK');
       return res.status(400).json({ message: 'Lệnh sản xuất đã Hủy — không cập nhật lô được.' });
@@ -1394,6 +1400,7 @@ exports.saveTasks = async (req, res) => {
        FROM production_orders po JOIN products p ON p.id = po.product_id
        WHERE po.id = $1 AND po.is_deleted = FALSE FOR UPDATE OF po`, [poId])).rows[0];
     if (!po) return bail(404, 'Không tìm thấy lệnh sản xuất');
+    await assertHeld(client, req, poId);
     if (po.status === 'Đã hủy') return bail(400, `Lệnh đã Hủy — không thể sửa phân công.`);
     const tasks = Array.isArray(req.body.tasks) ? req.body.tasks.filter(t => t && t.stage) : [];
     for (const [idx, t] of tasks.entries()) {
@@ -1409,6 +1416,7 @@ exports.saveTasks = async (req, res) => {
       `SELECT task_code, stage, quantity, actual_qty, scrap_qty, machine_id, shift, planned_date,
               planned_end_date, assigned_team, assigned_worker, status, seq, note, assigned_worker_id, posted_qty, output_product_id, roll_code
        FROM production_tasks WHERE production_order_id = $1`, [poId])).rows;
+    keepNewRolls(prevRows, tasks); // cuộn app vừa ghi trong lúc web đang sửa: giữ lại
     await assertOnlyOwnStageChanged(req, prevRows, tasks);
     // Chỉ kiểm dòng mới / dòng đổi người hoặc đổi công đoạn — dòng cũ đang giao chéo vẫn lưu được lệnh
     const prevOf = new Map(prevRows.map((r) => [r.task_code, r]));
@@ -1577,6 +1585,7 @@ exports.completeTasks = async (req, res) => {
        WHERE po.id = $1 AND po.is_deleted = FALSE FOR UPDATE OF po`, [poId])).rows[0];
     if (!po) return bail(404, 'Không tìm thấy lệnh sản xuất');
     if (po.status === 'Đã hủy') return bail(400, 'Lệnh đã Hủy — không hoàn thành được.');
+    await assertFree(client, req, poId);
     await assertCanRecordOutput(client, po); // QT3
 
     const rawCodes = [...finishByCode.keys()];
@@ -1649,7 +1658,7 @@ exports.recordRolls = async (req, res) => {
       `SELECT * FROM production_tasks WHERE production_order_id = $1 AND task_code = $2 FOR UPDATE`, [poId, tplCode])).rows[0];
     if (!tpl) return bail(404, 'Không tìm thấy dòng việc — có thể vừa bị sửa trên web, hãy tải lại.');
     await assertTask(req, tpl);
-    if (finish) await assertCanFinish(req);
+    if (finish) { await assertCanFinish(req); await assertFree(client, req, poId); } // ghi cuộn không bị khóa sửa chặn
     if (!rollsLib.STAGE_NO[tpl.stage]) return bail(400, `Công đoạn "${tpl.stage}" không ghi theo cuộn.`);
     if (tpl.status === 'Hoàn thành' && weights.length) return bail(400, 'Dòng việc đã Hoàn thành — không ghi thêm cuộn.');
     const lacks = [];
@@ -1736,6 +1745,7 @@ exports.reopenTask = async (req, res) => {
        JOIN products p ON p.id = po.product_id
        WHERE t.id = $1 FOR UPDATE OF t, po`, [taskId])).rows[0];
     if (!row) return bail(404, 'Không tìm thấy dòng phân công');
+    await assertFree(client, req, row.production_order_id);
     if (row.status !== 'Hoàn thành') return bail(400, 'Dòng chưa Hoàn thành — không cần hủy.');
 
     const q = Number(row.posted_qty) || 0;
@@ -1818,7 +1828,7 @@ exports.reopenTask = async (req, res) => {
     await client.query('COMMIT');
     res.json({ message: 'Đã hủy hoàn thành dòng và hoàn kho.' });
   } catch (err) {
-    await client.query('ROLLBACK'); console.error(err); if (stockErrorResponse(res, err)) return;
+    await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return; console.error(err); if (stockErrorResponse(res, err)) return;
     res.status(400).json({ message: clientMessage(err, 'Lỗi khi hủy hoàn thành') });
   } finally { client.release(); }
 };

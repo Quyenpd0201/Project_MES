@@ -5,6 +5,7 @@ const { UUID_RE } = require('../../core/lib/hrScope');
 const { gateErrorResponse } = require('./materialGate');
 const { stageScope, assertStage, stageError } = require('./stageScope');
 const { loadTask, assertOpen, assertRemaining, moveRemaining } = require('./taskTransfer');
+const { assertFree } = require('./orderLock');
 const { checkMachine, clashWarning } = require('./scheduleController');
 
 // GET /api/production/tasks/:taskId/reassign — số đã làm / còn lại + những người nhận được việc này
@@ -31,6 +32,7 @@ exports.reassign = async (req, res) => {
     const x = await loadTask(client, req.params.taskId, true);
     const { po, t, done, remaining } = x;
     await assertStage(req, t.stage);
+    await assertFree(client, req, po.id);
     assertOpen(x);
 
     const empId = String(req.body?.employee_id || '');
@@ -65,6 +67,7 @@ exports.changeMachine = async (req, res) => {
     const x = await loadTask(client, req.params.taskId, true);
     const { po, t, done, remaining } = x;
     await assertStage(req, t.stage);
+    await assertFree(client, req, po.id);
     assertOpen(x);
     if (!t.machine_id) throw stageError(400, 'Việc này chưa có máy — hãy tải lại rồi chọn máy.');
     const id = String(req.body?.machine_id || '');

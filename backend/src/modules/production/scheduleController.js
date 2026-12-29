@@ -6,6 +6,7 @@ const { gateErrorResponse } = require('./materialGate');
 const { STAGES, stageScope, canAssign, assertStage, stageError } = require('./stageScope');
 const { machineOfStageSql } = require('./stageView');
 const { loadTask } = require('./taskTransfer');
+const { assertFree } = require('./orderLock');
 
 const MAX_DAYS = 62;
 const TODAY_SQL = `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
@@ -104,6 +105,7 @@ exports.save = async (req, res) => {
       `SELECT stage, status, machine_id, planned_date::text AS start, planned_end_date::text AS "end", ${TODAY_SQL}::text AS today FROM production_tasks WHERE id = $1 FOR UPDATE`, [req.params.taskId])).rows[0];
     if (!t) throw stageError(404, 'Không tìm thấy việc — có thể vừa được sửa, hãy tải lại.');
     await assertStage(req, t.stage);
+    await assertFree(client, req, po.id);
     if (['Hoàn thành', 'Đã hủy'].includes(po.status) || ['Hoàn thành', 'Đã hủy'].includes(t.status)) throw stageError(400, 'Việc này đã xong hoặc lệnh đã đóng — không xếp lịch được.');
     if (machineOnly) { start = t.start; end = t.end; }
     if ((machineLocked(t) && machine !== t.machine_id) || (t.status !== 'Chờ' && t.start && start !== t.start)) {

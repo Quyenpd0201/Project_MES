@@ -1,12 +1,12 @@
 // Chuyển phần còn lại của một việc sang người khác / máy khác — dùng chung cho đổi người và đổi máy.
 // Người cũ, máy cũ giữ phần đã làm; phần còn lại sang dòng mới (chưa làm gì thì chỉ đổi trên dòng cũ).
-const { allocRollCode } = require('../../core/lib/rolls');
+const { allocRollCode, ROLL_NOTE_PREFIX } = require('../../core/lib/rolls');
 const { roundQty } = require('../../core/lib/qty');
 const { assertCanRecordOutput } = require('./materialGate');
 const { stageError } = require('./stageScope');
 const production = require('./productionController');
 
-const rollNote = (code) => `Cuộn ghi trên mobile — việc ${code}`;
+const rollNote = (code) => ROLL_NOTE_PREFIX + code;
 
 /** Việc + lệnh + số đã làm (SL trên dòng + các cuộn đã ghi) + còn lại. lock = khóa lệnh trước, việc sau. */
 async function loadTask(conn, taskId, lock) {

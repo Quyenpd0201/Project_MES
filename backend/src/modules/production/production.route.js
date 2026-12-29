@@ -4,6 +4,8 @@ const { requirePerm } = require('../../core/requireAuth');
 const production = require('./productionController');
 const reassign = require('./taskReassignController');
 const { requireAssign } = require('./stageScope');
+const lock = require('./orderLockController');
+const { requireFree, requireHeld } = require('./orderLock');
 const { uuidParam } = require('../../core/lib/validate');
 
 // Mọi route :id / :taskId của router này: không phải UUID → 404 trước khi chạm CSDL (cùng câu notUuid trong controller)
@@ -17,9 +19,15 @@ router.post('/production-orders/check-material-cap',
   (req, res, next) => requirePerm(req.body && req.body.id ? 'production:edit' : 'production:create')(req, res, next),
   production.checkMaterialCap);
 router.get('/production-orders/:id', production.getById);
-router.put('/production-orders/:id', requirePerm('production:edit'), production.update);
-router.put('/production-orders/:id/schedule', requireAssign, production.schedule);
-router.put('/production-orders/:id/reschedule', requireAssign, production.reschedule);
+router.put('/production-orders/:id', requirePerm('production:edit'), requireHeld, production.update);
+// Khóa sửa lệnh: mỗi lệnh chỉ một người ở chế độ Sửa
+router.get('/production-orders/:id/edit-lock', requirePerm('production:view'), lock.status);
+router.post('/production-orders/:id/edit-lock', requirePerm('production:edit'), lock.open);
+router.put('/production-orders/:id/edit-lock', requirePerm('production:edit'), lock.ping);
+router.delete('/production-orders/:id/edit-lock', requirePerm('production:edit'), lock.close);
+router.post('/production-orders/:id/edit-lock/force-release', lock.forceRelease); // chỉ Admin (kiểm trong controller)
+router.put('/production-orders/:id/schedule', requireAssign, requireFree, production.schedule);
+router.put('/production-orders/:id/reschedule', requireAssign, requireFree, production.reschedule);
 router.get('/production/gantt', production.gantt);
 router.get('/production/machine-availability', production.machineAvailability);
 router.get('/production/execution', production.executionTasks);
@@ -44,7 +52,7 @@ router.get('/production-orders/:id/material-returns', production.materialReturns
 router.post('/production-orders/:id/material-returns', requirePerm('production:edit'), production.createMaterialReturn);
 router.post('/production-orders/:id/finish', requirePerm('production:edit'), production.finish);
 router.post('/production-orders/:id/request-materials', requirePerm('production:request'), production.requestMaterials);
-router.delete('/production-orders/:id', requirePerm('production:delete'), production.remove);
+router.delete('/production-orders/:id', requirePerm('production:delete'), requireFree, production.remove);
 
 const scrap = require('./scrapController');
 

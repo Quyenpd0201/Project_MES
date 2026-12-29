@@ -11,6 +11,9 @@ import Qr from "../../Qr.jsx";
 import { SpecFields } from "../../SpecFields.jsx";
 import ProductionGantt from "./ProductionGantt.jsx";
 import WorkerSelect, { withWorker } from "./WorkerSelect.jsx";
+import ScheduleModal from "./ScheduleModal.jsx";
+import OrderLockBar from "./OrderLockBar.jsx";
+import { useOrderLock, withOrderLock } from "./useOrderLock.js";
 
 // Trả NVL thừa về kho: liệt kê từng phần đã xuất (NVL · lô · vị trí), không trả vượt phần còn lại
 // progress: materials_progress của lệnh mới (spec 10.13: tổng trả mỗi NVL ≤ Còn lại); lệnh cũ = null.
@@ -328,7 +331,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
       : `Tạo phiếu xuất kho (Chờ xuất) cho phần NVL còn thiếu?\nPhiếu sẽ gửi sang app Xuất kho để xác nhận trừ kho.`)) return;
     setPmBusy(true);
     try {
-      const r = await production.requestMaterials(editId, lines);
+      const r = await production.requestMaterials(editId); // theo danh sách đã lưu trên máy chủ, không gửi bản đang xem
       toast.success(isNewFlow ? `${r.message || 'Đã xuất NVL.'} Tồn kho đã được trừ.` : (r.message || 'Đã tạo phiếu xuất kho.'));
       setMatsIssued(true);
       loadData();
@@ -381,10 +384,13 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
   const toggleSel = (code) => setSelCodes((s) => { const n = new Set(s); n.has(code) ? n.delete(code) : n.add(code); return n; });
 
   // Nạp dữ liệu khi sửa
-  const loadData = useCallback(() => {
-    if (!editId) return;
+  // Trả true khi tải đủ lệnh + phân công + NVL (vào Sửa phải có đủ dữ liệu mới nhất)
+  const loadData = useCallback(async () => {
+    if (!editId) return false;
+    let ok = true;
+    const fail = (msg) => (e) => { ok = false; toast.error(msg + e.message); };
     production.rollAvailability(editId).then(setRollAvail).catch(() => setRollAvail(null));
-    production.get(editId).then((d) => {
+    await production.get(editId).then((d) => {
       setMeta(d);
       setF({
         product_id: d.product_id, customer_id: d.customer_id || "", quantity: d.quantity, unit: d.unit || "",
@@ -395,7 +401,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
       const saved = new Map((d.finishing || []).map((x) => [x.name, !!x.checked]));
       const names = [...new Set([...(lookups.finishingOptions || []), ...saved.keys()])];
       setFinishing(names.map((name) => ({ name, checked: saved.get(name) || false })));
-      production.getTasks(editId).then((rows) => {
+      const loadTasks = production.getTasks(editId).then((rows) => {
         if (rows && rows.length) {
           const hasCut = rows.some((t) => t.stage === "Cắt");
           setTasks(withAutoOutputs(rows.map((t, i) => ({
@@ -416,9 +422,9 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
             defaults: { shift: d.shift, assigned_team: d.assigned_team, assigned_worker: d.assigned_worker, assigned_worker_id: d.assigned_worker_id, machine_id: d.machine_id, planned_date: d.planned_date?.slice(0, 10) },
           });
         }
-      }).catch((e) => toast.error("Không tải được phân công của lệnh — bấm Làm mới: " + e.message));
+      }).catch(fail("Không tải được phân công của lệnh — bấm Làm mới: "));
       // NVL cần cung cấp + trạng thái đã xuất kho
-      production.plannedMaterials(editId).then((pm) => {
+      const loadMats = production.plannedMaterials(editId).then((pm) => {
         setMatsIssued(!!pm.materials_issued);
         setSlip(pm.slip || null);
         setCanReturn(!!pm.can_return);
@@ -444,10 +450,27 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
           setPlannedMats([]); // dòng NVL gợi ý chỉ thêm khi bấm Sửa (xem effect bên dưới), không hiện ở chế độ xem
           setPmSeq(2);
         }
-      }).catch((e) => toast.error("Không tải được NVL của lệnh — bấm Làm mới: " + e.message));
-    }).catch((e) => toast.error("Lỗi tải lệnh sản xuất: " + e.message));
+      }).catch(fail("Không tải được NVL của lệnh — bấm Làm mới: "));
+      return Promise.all([loadTasks, loadMats]);
+    }).catch(fail("Lỗi tải lệnh sản xuất: "));
+    return ok;
   }, [editId]); // eslint-disable-line
   useEffect(() => { loadData(); }, [loadData]);
+  // Chế độ Sửa: mỗi lệnh chỉ một người (docs/specs/khoa-sua-lenh-san-xuat.md). Giữ khóa trước, tải bản mới nhất rồi mới cho sửa.
+  const lock = useOrderLock(editId);
+  const [entering, setEntering] = useState(false);
+  const startEdit = async () => {
+    setEntering(true);
+    try {
+      if (!(await lock.acquire())) return;
+      if (await loadData()) setEditing(true); else lock.release();
+    } finally { setEntering(false); }
+  };
+  const resumeEdit = async () => {
+    const r = await lock.acquire();
+    if (r?.changed) { await loadData(); toast("Lệnh đã được người khác sửa — đã tải dữ liệu mới, hãy sửa lại phần chưa lưu.", { icon: "⚠️", duration: 8000 }); }
+  };
+  const stopEdit = () => { setEditing(false); lock.release(); loadData(); };
   // Đang Sửa mà bảng NVL trống (và chưa xuất kho NVL) → gợi ý sẵn dòng NVL mặc định
   useEffect(() => {
     if (editing && !matsIssued) setPlannedMats((a) => (a.length ? a : defaultMatRows()));
@@ -569,12 +592,11 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
         toast.success(updated?.material_return_code
           ? `Đã hủy lệnh và trả NVL về kho (phiếu ${updated.material_return_code})`
           : "Lưu lệnh sản xuất thành công");
-        setEditing(false); // Ở LẠI màn chi tiết (không thoát ra list)
-        loadData();        // nạp lại dữ liệu vừa lưu
+        stopEdit(); // ở LẠI màn chi tiết: nhả khóa, nạp lại dữ liệu vừa lưu
       } else {
         // Tạo mới: lưu NVL (mix_ratio + material_type) cùng lệnh, rồi lưu số kg NVL cấp
         const created = await production.create({ ...f, mix_ratio: mixRatio, finishing });
-        if (created?.id && matLines.length && !(await saveMats(created.id))) { onSaved(created?.id); return; } // lệnh đã tạo → mở chi tiết để nhập lại NVL
+        if (created?.id && matLines.length && !(await withOrderLock(created.id, () => saveMats(created.id)))) { onSaved(created?.id); return; } // lệnh đã tạo → mở chi tiết để nhập lại NVL
         toast.success("Tạo lệnh sản xuất mới thành công");
         onSaved(created?.id); // tạo mới → ở lại màn chi tiết của bản ghi vừa tạo
       }
@@ -622,7 +644,7 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
     if (completing) return;
     setCompleting(true);
     try {
-      await production.saveTasks(editId, tasks.filter((t) => t.stage));
+      if (editing) await production.saveTasks(editId, tasks.filter((t) => t.stage)); // đang xem thì không lưu lại bản trên màn (có thể đã cũ)
       const cutCodes = tasks.filter((t) => codes.includes(t.task_code) && t.stage === 'Cắt').map((t) => t.task_code);
       const blowCodes = codes.filter((c) => !cutCodes.includes(c));
       const items = [
@@ -665,12 +687,14 @@ function ProductionForm({ lookups, editId, copyId, onBack, onSaved, onOpenSalesO
           {can("production", "edit") && matsNeeded && !locked && meta?.status !== 'Hoàn thành' && <button onClick={requestMats} disabled={pmBusy} className="btn-ghost text-amber-700 border-amber-300 hover:bg-amber-50"><PackageCheck size={16} /> Yêu cầu NVL</button>}
           {can("production", "edit") && canReturn && !locked && <button onClick={() => setReturning(true)} className="btn-ghost"><RotateCcw size={16} /> Trả NVL</button>}
           {can("production", "edit") && isNewFlow && !locked && meta?.status === 'Đang sản xuất' && <button type="button" onClick={() => setFinishDlg({})} className="btn-ghost"><Flag size={16} /> Kết thúc lệnh</button>}
-          {can("production", "edit") && !locked && <button onClick={() => setEditing(true)} className="btn-ghost"><Pencil size={16} /> Sửa</button>}
+          {can("production", "edit") && !locked && <button onClick={startEdit} disabled={entering || !!lock.other} title={lock.other ? `${lock.other.user_name} đang sửa lệnh này` : undefined} className="btn-ghost disabled:opacity-60 disabled:cursor-not-allowed"><Pencil size={16} /> {entering ? "Đang mở…" : "Sửa"}</button>}
           {can("production", "delete") && ["Chờ duyệt", "Đã hủy"].includes(f.status) && <button onClick={del} className="btn-ghost" style={{ color: "#e11d48" }}><Trash2 size={16} /> Xóa</button>}
         </>) : (<>
-          {editId && <button onClick={() => { setEditing(false); loadData(); }} className="btn-ghost">Hủy</button>}
-          <button onClick={save} disabled={saving} className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu lệnh sản xuất"}</button>
+          {editId && <button onClick={stopEdit} disabled={saving} className="btn-ghost">Hủy</button>}
+          <button onClick={save} disabled={saving || (!!editId && !lock.held)} className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed"><Save size={16} /> {saving ? "Đang lưu…" : "Lưu lệnh sản xuất"}</button>
         </>)} />
+
+      {editId && <OrderLockBar orderId={editId} lock={lock} onResume={resumeEdit} />}
 
       <fieldset disabled={!editing} className="space-y-5">
       <Section title="Thông tin sản xuất cơ bản">
@@ -1251,102 +1275,6 @@ const Field = ({ label, required, children }) => (
 );
 
 /* ---- Module chính ---- */
-/* ---- Modal lập lịch (popup) ---- */
-export function ScheduleModal({ lookups, order, onClose, onSaved }) {
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const onCloseRef = useRef(onClose); onCloseRef.current = onClose;
-
-  useEffect(() => {
-    production.getTasks(order.id).then((d) => {
-      setTasks(d);
-      setLoading(false);
-    }).catch(e => { toast.error("Lỗi tải phân công: " + e.message); onCloseRef.current(); });
-  }, [order.id]); // P-09: KHÔNG phụ thuộc onClose (hàm mới mỗi lần cha vẽ lại → tải lại, mất phần đang sửa)
-
-  const [saving, setSaving] = useState(false); // M40: chống bấm "Lưu thay đổi" 2 lần
-  const savingRef = useRef(false);
-  const save = async () => {
-    if (savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    try {
-      await production.saveTasks(order.id, tasks.filter(t => t.stage));
-      toast.success("Lưu lịch phân công thành công");
-      onSaved();
-    } catch (e) {
-      toast.error("Lỗi lưu lập lịch: " + e.message);
-    } finally { savingRef.current = false; setSaving(false); }
-  };
-
-  const setTask = (id, k, v) => setTasks(ts => ts.map(t => t.id === id ? { ...t, [k]: v } : t));
-
-  return (
-    <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-[60]">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl flex flex-col max-h-[90vh]">
-        <DialogBehavior onClose={onClose} />
-        <div className="flex items-center justify-between p-4 border-b border-slate-100">
-          <h2 className="text-lg font-semibold text-slate-800">Phân công - {order.order_code}</h2>
-          <button onClick={(e) => confirmClose(e, onClose)} className="text-slate-400 hover:text-slate-600">&times;</button>
-        </div>
-        <div className="p-4 overflow-y-auto">
-          {loading ? <p className="text-slate-500">Đang tải…</p> : (
-            <div className="overflow-x-auto border border-slate-200 rounded-lg">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
-                  <tr>
-                    <th className="px-3 py-2 text-left">Công đoạn</th>
-                    <th className="px-3 py-2 text-left">Máy</th>
-                    <th className="px-3 py-2 text-left">Ngày</th>
-                    <th className="px-3 py-2 text-left">Ca</th>
-                    <th className="px-3 py-2 text-left">Công nhân</th>
-                    <th className="px-3 py-2 text-left">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {tasks.length === 0 && <tr><td colSpan="6" className="p-4 text-center text-slate-500">Lệnh chưa được chia công đoạn. Vui lòng vào Chi tiết lệnh để Phân công.</td></tr>}
-                  {tasks.filter((t) => !t.other_stage).map(t => {
-                    const dis = t.status === "Hoàn thành" || t.status === "Đã hủy" || t.status === "Đang sản xuất";
-                    return (
-                      <tr key={t.id}>
-                        <td className="px-3 py-2 font-medium text-slate-700">{t.stage}</td>
-                        <td className="px-3 py-2">
-                          <Select disabled={dis} className={inputCls} value={t.machine_id || ""} onChange={e => setTask(t.id, "machine_id", e.target.value)}>
-                            <option value="">- Chọn máy -</option>
-                            {machinesForStage(lookups.machines, t.stage).map(m => (
-                              <option key={m.id} value={m.id}>{m.name}</option>
-                            ))}
-                          </Select>
-                        </td>
-                        <td className="px-3 py-2">
-                          <DateInput disabled={dis} className={inputCls} value={t.planned_date?.slice(0, 10) || ""} onChange={e => setTask(t.id, "planned_date", e.target.value)} />
-                        </td>
-                        <td className="px-3 py-2">
-                          <input disabled={dis} className={inputCls} placeholder="VD: Ca 1" value={t.shift || ""} onChange={e => setTask(t.id, "shift", e.target.value)} />
-                        </td>
-                        <td className="px-3 py-2">
-                          <WorkerSelect row={t} emps={lookups.employees} disabled={dis} className={inputCls} onPick={(emp) => setTasks((ts) => ts.map((x) => (x.id === t.id ? withWorker(x, emp) : x)))} />
-                        </td>
-                        <td className="px-3 py-2">
-                          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${statusClass(t.status)}`}>{t.status}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-        <div className="p-4 border-t border-slate-100 flex justify-end gap-3 bg-slate-50 rounded-b-lg">
-          <button onClick={(e) => confirmClose(e, onClose)} className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200 rounded-lg transition-colors">Hủy</button>
-          <button onClick={save} disabled={loading || saving} className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"><Save size={16}/> {saving ? "Đang lưu…" : "Lưu thay đổi"}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function ProductionModule({ lookups, focusId, onFocusConsumed, onExit, onOpenSalesOrder }) {
   const { can } = usePerm();
   const [view, setView] = useState("list");
