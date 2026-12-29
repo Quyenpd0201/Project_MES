@@ -12,6 +12,9 @@ Tab "Lịch sản xuất" trong màn Kế hoạch sản xuất. Ngang là ngày 
    - Việc đang làm / tạm dừng: máy và ngày bắt đầu bị khóa (chỉ điền được khi đang trống), đổi được ngày xong.
 
 API: `GET /api/planning/schedule?from&to` (tối đa 62 ngày) · `PUT /api/planning/schedule/:taskId` `{ machine_id, start, end }`.
+
+Chọn máy ngay ở màn chi tiết việc (mobile): `GET /api/planning/schedule/:taskId/machines` (máy của công đoạn, `locked`) và
+`PUT` không kèm `start`, `end` = chỉ đổi máy, giữ nguyên ngày và trạng thái lệnh.
 Không đổi cấu trúc CSDL. Gỡ: quay lại code cũ.
 
 ## Bản mobile (chủ dự án yêu cầu 2026-12-29)

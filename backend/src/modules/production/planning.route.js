@@ -13,6 +13,7 @@ router.get('/planning/groups', planning.groups);
 router.get('/planning/material-requirements', planning.materialRequirements);
 // Lịch sản xuất theo máy (Gantt)
 router.get('/planning/schedule', requireAnyPerm(['planning', 'view']), schedule.list);
+router.get('/planning/schedule/:taskId/machines', schedule.canSchedule, schedule.machines);
 router.put('/planning/schedule/:taskId', schedule.canSchedule, schedule.save);
 
 module.exports = router;

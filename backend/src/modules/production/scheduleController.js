@@ -72,13 +72,32 @@ async function checkMachine(client, id, stage) {
   if (!m) throw stageError(400, 'Không tìm thấy máy.');
   if (m.stages.length && !m.stages.includes(stage)) throw stageError(400, `${m.name} là máy ${m.stages.join(', ')} — không xếp việc ${stage} được.`);
   if (m.status === 'Bảo trì') throw stageError(400, `${m.name} đang bảo trì — hãy chọn máy khác.`);
+  return m.name;
 }
 
-// PUT /api/planning/schedule/:taskId { machine_id, start, end } — start = end = null: bỏ lịch
+const machineLocked = (t) => t.status !== 'Chờ' && !!t.machine_id; // đang làm / tạm dừng: đã có máy thì không đổi
+
+// GET /api/planning/schedule/:taskId/machines — máy chọn được cho 1 việc (droplist ở màn chi tiết việc trên mobile)
+exports.machines = async (req, res) => {
+  try {
+    const { rows: [t] } = await db.query(
+      `SELECT t.stage, t.status, t.machine_id FROM production_tasks t JOIN production_orders po ON po.id = t.production_order_id
+        WHERE t.id = $1 AND po.is_deleted = FALSE`, [req.params.taskId]);
+    if (!t) throw stageError(404, 'Không tìm thấy việc — có thể vừa được sửa, hãy tải lại.');
+    await assertStage(req, t.stage);
+    const { rows } = await db.query(
+      `SELECT m.id, m.name, m.status FROM machines m WHERE m.is_deleted = FALSE AND ${machineOfStageSql('$1')} ORDER BY m.name`, [[t.stage]]);
+    res.json({ machine_id: t.machine_id, locked: machineLocked(t), running: t.status !== 'Chờ', machines: rows });
+  } catch (err) { if (gateErrorResponse(res, err)) return; console.error(err); res.status(500).json({ message: 'Lỗi khi lấy danh sách máy' }); }
+};
+
+// PUT /api/planning/schedule/:taskId { machine_id, start, end } — start = end = null: bỏ lịch; không gửi start + end: chỉ đổi máy, giữ nguyên ngày
 exports.save = async (req, res) => {
   const client = await db.pool.connect();
   try {
-    const machine = req.body.machine_id || null, start = req.body.start || null, end = req.body.end || start;
+    const machine = req.body.machine_id || null, machineOnly = req.body.start === undefined && req.body.end === undefined;
+    let start = req.body.start || null, end = req.body.end || start, machineName = null;
+    if (machineOnly && !machine) throw stageError(400, 'Hãy chọn máy.');
     if (!start && end) throw stageError(400, 'Hãy chọn ngày bắt đầu.');
     if (start && (!isYmd(start) || !isYmd(end))) throw stageError(400, 'Ngày không hợp lệ.');
     if (start && end < start) throw stageError(400, 'Ngày xong phải từ ngày bắt đầu trở đi.');
@@ -88,25 +107,26 @@ exports.save = async (req, res) => {
       `SELECT id, status FROM production_orders WHERE is_deleted = FALSE
           AND id = (SELECT production_order_id FROM production_tasks WHERE id = $1) FOR UPDATE`, [req.params.taskId]);
     const t = po && (await client.query(
-      `SELECT stage, status, machine_id, planned_date::text AS start, ${TODAY_SQL}::text AS today FROM production_tasks WHERE id = $1 FOR UPDATE`, [req.params.taskId])).rows[0];
+      `SELECT stage, status, machine_id, planned_date::text AS start, planned_end_date::text AS "end", ${TODAY_SQL}::text AS today FROM production_tasks WHERE id = $1 FOR UPDATE`, [req.params.taskId])).rows[0];
     if (!t) throw stageError(404, 'Không tìm thấy việc — có thể vừa được sửa, hãy tải lại.');
     await assertStage(req, t.stage);
     if (['Hoàn thành', 'Đã hủy'].includes(po.status) || ['Hoàn thành', 'Đã hủy'].includes(t.status)) throw stageError(400, 'Việc này đã xong hoặc lệnh đã đóng — không xếp lịch được.');
-    if (t.status !== 'Chờ' && ((t.machine_id && machine !== t.machine_id) || (t.start && start !== t.start))) {
+    if (machineOnly) { start = t.start; end = t.end; }
+    if ((machineLocked(t) && machine !== t.machine_id) || (t.status !== 'Chờ' && t.start && start !== t.start)) {
       throw stageError(400, 'Việc đang làm: chỉ đổi được ngày xong, không đổi máy hay ngày bắt đầu.');
     }
     if (start && start !== t.start && start < t.today) throw stageError(400, 'Ngày bắt đầu đã qua — hãy chọn từ hôm nay trở đi.');
-    if (machine && machine !== t.machine_id) await checkMachine(client, machine, t.stage);
+    if (machine && machine !== t.machine_id) machineName = await checkMachine(client, machine, t.stage);
     await client.query('UPDATE production_tasks SET machine_id = $2, planned_date = $3, planned_end_date = $4 WHERE id = $1', [req.params.taskId, machine, start, end]);
     await client.query(
       `UPDATE production_orders SET planned_date = COALESCE((SELECT MIN(planned_date) FROM production_tasks WHERE production_order_id = $1), planned_date),
-              status = CASE WHEN status = 'Chờ duyệt' AND $2::boolean THEN 'Đã lên kế hoạch' ELSE status END WHERE id = $1`, [po.id, !!start]);
+              status = CASE WHEN status = 'Chờ duyệt' AND $2::boolean THEN 'Đã lên kế hoạch' ELSE status END WHERE id = $1`, [po.id, !!start && !machineOnly]);
     const clash = machine && start ? (await client.query(
       `SELECT DISTINCT o.order_code FROM production_tasks t JOIN production_orders o ON o.id = t.production_order_id
         WHERE t.machine_id = $1 AND t.id <> $2 AND t.status NOT IN ('Hoàn thành', 'Đã hủy') AND o.is_deleted = FALSE AND o.status NOT IN ('Hoàn thành', 'Đã hủy')
-          AND t.planned_date <= $4::date AND ${END_SQL} >= $3::date ORDER BY 1`, [machine, req.params.taskId, start, end])).rows.map((r) => r.order_code) : [];
+          AND t.planned_date <= $4::date AND ${END_SQL} >= $3::date ORDER BY 1`, [machine, req.params.taskId, start, end || start])).rows.map((r) => r.order_code) : [];
     await client.query('COMMIT');
-    res.json({ message: start ? 'Đã xếp lịch' : 'Đã bỏ lịch',
+    res.json({ message: machineOnly ? (machineName ? `Đã chọn ${machineName}` : 'Đã lưu') : start ? 'Đã xếp lịch' : 'Đã bỏ lịch',
       warning: clash.length ? `Máy này cũng có việc của ${clash.slice(0, 5).join(', ')}${clash.length > 5 ? '…' : ''} trong những ngày đó.` : null });
   } catch (err) {
     await client.query('ROLLBACK'); if (gateErrorResponse(res, err)) return;
