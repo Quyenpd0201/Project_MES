@@ -14,6 +14,7 @@ const { issueSlipFIFO, SlipIssueError } = require('../../core/lib/slipIssue');
 const { isNewFlow, RUN_TASK_STATUSES, hasIssuedMaterials, assertCanRun, assertCanRecordOutput, gateErrorResponse, isQtyReached, canComplete, materialsProgress } = require('./materialGate');
 const { assertTask, assertCanFinish, canAssign, NEEDS_WORKER_SQL, stageScope, assertStage, assertOnlyOwnStageChanged, assertWorkersMatchStage } = require('./stageScope');
 const { orderVisibleSql, applyStageView } = require('./stageView');
+const { workNote } = require('./workNote');
 const { assertFree, assertHeld, keepNewRolls } = require('./orderLock');
 
 // Công đoạn cuối của 1 lệnh: 'Cắt' nếu có task Cắt, ngược lại 'Thổi'
@@ -898,7 +899,7 @@ exports.executionTasks = async (req, res) => {
       WHERE ${where.join(' AND ')}
       ORDER BY (t.status IN ('Hoàn thành','Đã hủy')) ASC, CASE WHEN po.priority = 'Cao' THEN 1 WHEN po.priority = 'Trung bình' THEN 2 ELSE 3 END, po.due_date NULLS LAST, t.planned_date NULLS LAST`, params);
     const can_reassign = await canAssign(req);
-    res.json({ data: rows.map((r) => ({ ...r, can_reassign })) });
+    res.json({ data: rows.map((r) => ({ ...r, can_reassign, work_note: workNote(r.order_note) })) }); // work_note: app hiện cho người thực thi
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy công việc sản xuất' }); }
 };
 
