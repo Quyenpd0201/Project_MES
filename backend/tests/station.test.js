@@ -148,3 +148,23 @@ test('Tài khoản công nhân riêng: ghi cuộn được nhưng không Hoàn t
   assert.equal((await rec(leader, { weights: [], finish: true })).status, 200);
   assert.equal((await task(t.id)).status, 'Hoàn thành');
 });
+
+test('Người thực thi thấy khách, đơn hàng, thông số, lưu ý — không thấy số điện thoại và giá', async () => {
+  const s = uid();
+  const cus = await one('INSERT INTO customers (customer_code, name, phone) VALUES ($1, $2, $3) RETURNING id', [`KH-${s}`, `Khách ${s}`, '0900000001']);
+  const so = await one('INSERT INTO sales_orders (order_code, customer_id) VALUES ($1, $2) RETURNING id', [`DH-${s}`, cus.id]);
+  const po = await mkOrder(w, { product: w.roll }); const t = await addTask(po, a);
+  const specs = { 'Số lớp': '2', 'Chiều ngang (Rộng)': '200 Cm', 'Chiều dài': '165 Cm', 'Độ dày': '3 dem', 'Màu sắc': 'trong' };
+  await db.query(`UPDATE production_orders SET customer_id = $1, sales_order_id = $2, specs = $3::jsonb, material_type = 'zin', note = $4, due_date = '2026-10-07' WHERE id = $5`,
+    [cus.id, so.id, JSON.stringify(specs), 'đục 2 lỗ\ngiá có vat', po.id]);
+  const tk = (await enter(await open(), a)).body.token;
+  for (const [who, path, token] of [['công nhân', '/station/tasks', tk], ['tổ trưởng', '/production/execution', leader.token]]) {
+    const row = (await call(token, 'GET', path)).body.data.find((x) => x.id === t.id);
+    assert.ok(row, who);
+    assert.equal(row.customer_name, `Khách ${s}`, who); assert.equal(row.sales_order_code, `DH-${s}`, who);
+    assert.deepEqual(row.specs, specs, who); assert.equal(row.material_type, 'zin', who);
+    assert.equal(String(row.due_date), '2026-10-07', who); assert.equal(row.work_note, 'đục 2 lỗ', who);
+    if (who === 'công nhân') for (const k of ['customer_phone', 'order_note', 'sales_order_note', 'mix_ratio']) assert.equal(k in row, false, k);
+  }
+  assert.equal(JSON.stringify((await call(tk, 'GET', '/station/tasks')).body).includes('vat'), false);
+});

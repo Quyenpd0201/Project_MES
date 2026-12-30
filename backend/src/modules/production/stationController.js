@@ -5,6 +5,7 @@ const { decodeToken, revokeSession } = require('../../core/requireAuth');
 const { issueStation, issueWorker, bearer } = require('./stationAuth');
 const { OWNS_TASK_SQL, assertTask } = require('../../core/lib/stageScope');
 const { gateErrorResponse } = require('./materialGate');
+const { workNote } = require('./workNote');
 const production = require('./productionController');
 
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -40,12 +41,14 @@ exports.identify = (verifyEmployeePin) => async (req, res) => {
   res.json({ token: issueWorker(req.station, e.id), employee: { id: e.id, name: e.name, employee_code: e.employee_code } });
 };
 
-// GET /station/tasks — việc chưa xong đang giao cho chính mình (không trả thông tin khách hàng)
+// GET /station/tasks — việc chưa xong đang giao cho chính mình. Có tên khách, đơn hàng, thông số để biết làm cho đơn nào;
+// không trả số điện thoại khách, giá và ghi chú gốc (chốt 2026-12-30)
 exports.tasks = async (req, res) => {
   const { rows } = await db.query(
     `SELECT t.id, t.task_code, t.stage, t.quantity, t.actual_qty, t.status, t.shift, t.planned_date::text, t.planned_end_date::text,
             t.assigned_worker, t.assigned_worker_id, m.name AS machine_name,
             po.id AS production_order_id, po.order_code, po.due_date::text, po.unit, p.product_code, p.product_name,
+            po.specs, po.note, COALESCE(po.material_type, so.material_type) AS material_type, c.name AS customer_name, so.order_code AS sales_order_code,
             EXISTS (SELECT 1 FROM production_tasks b WHERE b.production_order_id = t.production_order_id AND b.stage = 'Thổi'
                      AND b.status NOT IN ('Hoàn thành', 'Đã hủy')) AS blow_pending,
             (SELECT COALESCE(SUM(r.actual_qty), 0) FROM production_tasks r
@@ -53,9 +56,10 @@ exports.tasks = async (req, res) => {
        FROM employees e JOIN production_tasks t ON ${OWNS_TASK_SQL}
        JOIN production_orders po ON po.id = t.production_order_id JOIN products p ON p.id = po.product_id
        LEFT JOIN machines m ON m.id = t.machine_id
+       LEFT JOIN customers c ON c.id = po.customer_id LEFT JOIN sales_orders so ON so.id = po.sales_order_id
       WHERE e.id = $1 AND t.stage = ANY($2) AND t.status NOT IN ('Hoàn thành', 'Đã hủy') AND po.is_deleted = FALSE AND po.status <> 'Đã hủy'
       ORDER BY po.due_date NULLS LAST, t.planned_date NULLS LAST, t.seq LIMIT 300`, [req.stationWorker.id, req.stageScope.stages]);
-  res.json({ data: rows });
+  res.json({ data: rows.map(({ note, ...r }) => ({ ...r, work_note: workNote(note) })) });
 };
 
 /** Middleware: nạp việc theo :taskId, phải là việc của mình. Khi ghi, controller kiểm lại sau khi khóa dòng. */

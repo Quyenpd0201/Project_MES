@@ -7,6 +7,8 @@ Công nhân không có tài khoản riêng. Máy tính bảng đang mở bằng 
 1. Tổ trưởng bật "Chế độ công nhân": phiên tổ trưởng trên máy bị đóng, thay bằng **phiên máy** chỉ xem được tên trong tổ, chấm công và kiểm PIN.
 2. Công nhân bấm tên → PIN chấm công 6 số → **phiên công nhân**: chỉ thấy, chỉ ghi việc đang giao cho chính mình.
    Được: bắt đầu, tạm dừng, ghi cuộn. Người làm, máy, ngày: chỉ xem.
+   Thấy tên khách, mã đơn hàng, hạn giao, thông số, loại nguyên liệu và lưu ý để biết làm cho đơn nào. **Không** thấy số điện thoại khách và giá:
+   máy chủ bỏ câu nói về giá khỏi ghi chú (`production/workNote.js`), app chỉ dùng `work_note`, không dùng ghi chú gốc (chốt 2026-12-30).
 3. Sai PIN: dùng chung bộ đếm và cách khóa với chấm công. Chưa có PIN thì không vào được (admin đặt trên web).
 4. Chỉ tổ trưởng (hoặc admin, người có quyền sửa sản xuất không gắn đội) bấm Hoàn thành / Kết thúc việc — áp cho cả tài khoản công nhân riêng.
    Lưu ý: mỗi cuộn vẫn nhập kho ngay khi ghi (đã chốt 2026-11-23); "Hoàn thành" ở đây là đóng dòng việc.

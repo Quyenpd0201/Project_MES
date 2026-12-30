@@ -16,6 +16,7 @@ const notUuid = (res, id) => (UUID_RE.test(String(id || '')) ? false : (res.stat
 const { recomputeOrder } = require('./orderRecompute');
 const { stageScope, canAssign, assertTask, assertStage, assertStageChanges, NEEDS_WORKER_SQL } = require('../../core/lib/stageScope');
 const { assertHeld, assertFree, keepNewRolls } = require('../../core/lib/orderLock');
+const { workNote } = require('./workNote');
 const { machineBlockMessage } = require('./scheduleService');
 const { actualCapMessage, lastTaskNo, saveLastTaskNo } = require('./rollTaskService'); // dùng chung với cân cuộn (luật 10)
 
@@ -102,7 +103,7 @@ exports.executionTasks = async (req, res) => {
       WHERE ${where.join(' AND ')}
       ORDER BY (t.status IN ('Hoàn thành','Đã hủy')) ASC, CASE WHEN po.priority = 'Cao' THEN 1 WHEN po.priority = 'Trung bình' THEN 2 ELSE 3 END, po.due_date NULLS LAST, t.planned_date NULLS LAST`, params);
     const can_reassign = await canAssign(req);
-    res.json({ data: rows.map((r) => ({ ...r, can_reassign })) });
+    res.json({ data: rows.map((r) => ({ ...r, can_reassign, work_note: workNote(r.order_note) })) }); // work_note: app hiện cho người thực thi
   } catch (err) { console.error(err); res.status(500).json({ message: 'Lỗi khi lấy công việc sản xuất' }); }
 };
 
