@@ -29,7 +29,7 @@ Làm ngoài giờ sản xuất, đúng thứ tự:
 5. **Kiểm nhanh** như Quy trình chung, thêm: menu "Chấm công & Nghỉ phép" hiện với admin.
 6. **Thiết lập lần đầu** (migrate chỉ tạo sẵn Xưởng Thổi, Xưởng Cắt, Văn phòng): Đơn vị sản xuất → Thêm tổ, chọn Công đoạn,
    Tổ trưởng, nhân viên, ca; rồi Cấu hình chấm công → "Nhân viên & PIN" → đặt PIN từng người.
-7. **App mobile** ở repo riêng: điền địa chỉ máy chủ thật vào `eas.json` (đang là `DIEN-TEN-MIEN-MAY-CHU`) rồi mới dựng APK.
+7. **App mobile** ở repo riêng (`huyynd/MES_MOBILE`, nhánh `main`): `eas.json` đã trỏ tới máy chủ PRD. Chỉ dựng và phát APK **sau khi** PRD đã chạy bản này.
 
 Quay lại: trên GitHub revert lần gộp để về code cũ; cột / bảng mới để nguyên. Chỉ khôi phục bản sao lưu DB khi dữ liệu hỏng.
 
